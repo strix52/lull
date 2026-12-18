@@ -1,0 +1,60 @@
+{
+  "App": "Lively",
+  "Phase": "visible",
+  "Seconds": 22.1111133,
+  "Processes": [
+    {
+      "ProcessName": "Lively",
+      "Id": 23432
+    },
+    {
+      "ProcessName": "Lively.Watchdog",
+      "Id": 23092
+    },
+    {
+      "ProcessName": "mpv",
+      "Id": 22756
+    }
+  ],
+  "StablePids": true,
+  "AppCpuOneCorePct": 24.49225231712235,
+  "DwmCpuOneCorePct": null,
+  "Rows": [
+    {
+      "Foreground": "Progman:2568",
+      "ForegroundRect": "0,0,1536,864",
+      "PrivateMiB": 528.2,
+      "WorkingMiB": 634.3,
+      "DecodePeak": 5.603030571703011,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 363.3
+    },
+    {
+      "Foreground": "Progman:2568",
+      "ForegroundRect": "0,0,1536,864",
+      "PrivateMiB": 544.1,
+      "WorkingMiB": 650.7,
+      "DecodePeak": 4.967515450063358,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 363.3
+    },
+    {
+      "Foreground": "Progman:2568",
+      "ForegroundRect": "0,0,1536,864",
+      "PrivateMiB": 523.2,
+      "WorkingMiB": 630.1,
+      "DecodePeak": 4.935844614818937,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 363.8
+    },
+    {
+      "Foreground": "Progman:2568",
+      "ForegroundRect": "0,0,1536,864",
+      "PrivateMiB": 541.1,
+      "WorkingMiB": 648.2,
+      "DecodePeak": 5.082854728506147,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 363.8
+    }
+  ]
+}

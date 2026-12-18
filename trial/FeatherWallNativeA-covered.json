@@ -1,0 +1,34 @@
+{
+  "App": "FeatherWall",
+  "Phase": "covered",
+  "Seconds": 9.9729904,
+  "Processes": [
+    {
+      "ProcessName": "featherwall",
+      "Id": 5188
+    }
+  ],
+  "StablePids": true,
+  "AppCpuOneCorePct": 0.9398574915389015,
+  "DwmCpuOneCorePct": null,
+  "Rows": [
+    {
+      "Foreground": "Static:24864",
+      "ForegroundRect": "0,0,1536,864",
+      "PrivateMiB": 186.5,
+      "WorkingMiB": 218.9,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 113.4
+    },
+    {
+      "Foreground": "Static:24864",
+      "ForegroundRect": "0,0,1536,864",
+      "PrivateMiB": 187.0,
+      "WorkingMiB": 219.2,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 113.4
+    }
+  ]
+}

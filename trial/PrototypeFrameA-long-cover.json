@@ -1,0 +1,64 @@
+{
+  "App": "Prototype",
+  "Phase": "long-cover",
+  "Seconds": 16.5782425,
+  "Processes": [
+    {
+      "ProcessName": "wallpaper-prototype",
+      "Id": 24932
+    }
+  ],
+  "StablePids": true,
+  "AppCpuOneCorePct": 0.09424848968680247,
+  "DwmCpuOneCorePct": null,
+  "Rows": [
+    {
+      "Foreground": "Static:21944",
+      "ForegroundRect": "0,0,1536,864",
+      "PrivateMiB": 7.8,
+      "WorkingMiB": 36.1,
+      "DecodePeak": null,
+      "DecodeAdapters": [],
+      "Gpu3DPeak": null,
+      "DwmCpuCounter": 7.538437831118343,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": "Static:21944",
+      "ForegroundRect": "0,0,1536,864",
+      "PrivateMiB": 6.0,
+      "WorkingMiB": 34.4,
+      "DecodePeak": null,
+      "DecodeAdapters": [],
+      "Gpu3DPeak": null,
+      "DwmCpuCounter": 7.52513177288348,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": "Static:21944",
+      "ForegroundRect": "0,0,1536,864",
+      "PrivateMiB": 6.0,
+      "WorkingMiB": 34.4,
+      "DecodePeak": null,
+      "DecodeAdapters": [],
+      "Gpu3DPeak": null,
+      "DwmCpuCounter": 4.53452990105293,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": "Static:21944",
+      "ForegroundRect": "0,0,1536,864",
+      "PrivateMiB": 6.0,
+      "WorkingMiB": 34.4,
+      "DecodePeak": null,
+      "DecodeAdapters": [],
+      "Gpu3DPeak": null,
+      "DwmCpuCounter": 6.056553088691873,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    }
+  ]
+}

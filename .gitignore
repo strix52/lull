@@ -1,0 +1,17 @@
+# Build output
+target/
+
+# Local-only research material: old prototype, third-party binaries, captures
+/prototype/
+/trial/*
+!/trial/*.ps1
+!/trial/*.json
+!/trial/Power2-*.csv
+!/trial/*-engine.log
+
+# Clips are Pixabay-licensed and must not be redistributed as files
+/clips/*
+!/clips/README.md
+*.mp4
+*.webm
+*.mkv

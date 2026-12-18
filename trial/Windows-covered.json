@@ -1,0 +1,59 @@
+{
+  "App": "Windows",
+  "Phase": "covered",
+  "Seconds": 21.4766615,
+  "Processes": [],
+  "StablePids": true,
+  "AppCpuOneCorePct": 0.0,
+  "DwmCpuOneCorePct": 0.0,
+  "Rows": [
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.12aa4e2_r3_ad1:25232",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.12aa4e2_r3_ad1:25232",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": "Chrome_WidgetWin_1:15876",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": "Chrome_WidgetWin_1:29676",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": "Chrome_WidgetWin_1:15876",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": "Chrome_WidgetWin_1:15876",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    }
+  ]
+}

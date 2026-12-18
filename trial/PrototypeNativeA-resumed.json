@@ -1,0 +1,44 @@
+{
+  "App": "Prototype",
+  "Phase": "resumed",
+  "Seconds": 11.241674,
+  "Processes": [
+    {
+      "ProcessName": "wallpaper-prototype",
+      "Id": 5632
+    }
+  ],
+  "StablePids": true,
+  "AppCpuOneCorePct": 23.767300482102037,
+  "DwmCpuOneCorePct": null,
+  "Rows": [
+    {
+      "Foreground": "Shell_TrayWnd:2568",
+      "ForegroundRect": "0,816,1536,864",
+      "PrivateMiB": 147.4,
+      "WorkingMiB": 154.4,
+      "DecodePeak": 6.783591954814609,
+      "DecodeAdapters": [
+        "0x00000000_0x00011c8f"
+      ],
+      "Gpu3DPeak": 0.0,
+      "DwmCpuCounter": 19.518193454628477,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 195.6
+    },
+    {
+      "Foreground": "Shell_TrayWnd:2568",
+      "ForegroundRect": "0,816,1536,864",
+      "PrivateMiB": 161.1,
+      "WorkingMiB": 167.8,
+      "DecodePeak": 5.286147557509169,
+      "DecodeAdapters": [
+        "0x00000000_0x00011c8f"
+      ],
+      "Gpu3DPeak": 0.0,
+      "DwmCpuCounter": 19.8293925435822,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 207.6
+    }
+  ]
+}

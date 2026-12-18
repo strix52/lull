@@ -1,0 +1,16 @@
+# Design notes and benchmarks
+
+These notes record how Lull was chosen and measured. They were written during development, so some describe the earlier prototype, not the shipped app.
+
+| Note | What it covers |
+| --- | --- |
+| [research.md](research.md) | Existing Windows live wallpaper apps, how Windows hosts a desktop window, and the proposed product |
+| [bench-results.md](bench-results.md) | FeatherWall and Lively measured side by side |
+| [stack-decision.md](stack-decision.md) | Rust vs C++ vs C#, and the Media Engine vs `MediaPlayer` frame-server trial |
+| [prototype-results.md](prototype-results.md) | Prototype active, paused and released states against FeatherWall |
+| [power-pacing-results.md](power-pacing-results.md) | Package power (RAPL) and PresentMon frame pacing on battery |
+| [content-formats.md](content-formats.md) | What Wallpaper Engine Workshop items contain, and which ones a video player can use |
+| [scene-web-procedural-research.md](scene-web-procedural-research.md) | Shader, Scene and Web wallpapers: cost and options |
+| [validation.md](validation.md) | The original experiment plan and acceptance gates |
+
+The PowerShell harness used for the measurements is in [`../trial`](../trial). The result JSON and CSV files next to it are the raw data the notes cite. Binaries, screenshots and PresentMon captures are not in the repo.

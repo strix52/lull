@@ -1,0 +1,72 @@
+{
+  "App": "Lively",
+  "Phase": "covered",
+  "Seconds": 27.7047856,
+  "Processes": [
+    {
+      "ProcessName": "Lively",
+      "Id": 26392
+    },
+    {
+      "ProcessName": "Lively.Watchdog",
+      "Id": 19032
+    },
+    {
+      "ProcessName": "mpv",
+      "Id": 20568
+    }
+  ],
+  "StablePids": true,
+  "AppCpuOneCorePct": 0.733171532317205,
+  "DwmCpuOneCorePct": 0.0,
+  "Rows": [
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.a9aecc_r3_ad1:13996",
+      "PrivateMiB": 517.4,
+      "WorkingMiB": 640.6,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    },
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.a9aecc_r3_ad1:13996",
+      "PrivateMiB": 517.4,
+      "WorkingMiB": 640.7,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    },
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.a9aecc_r3_ad1:13996",
+      "PrivateMiB": 517.4,
+      "WorkingMiB": 640.7,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    },
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.a9aecc_r3_ad1:13996",
+      "PrivateMiB": 513.8,
+      "WorkingMiB": 637.0,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    },
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.a9aecc_r3_ad1:13996",
+      "PrivateMiB": 514.8,
+      "WorkingMiB": 637.6,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    },
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.a9aecc_r3_ad1:13996",
+      "PrivateMiB": 514.9,
+      "WorkingMiB": 637.7,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    }
+  ]
+}

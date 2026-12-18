@@ -1,0 +1,72 @@
+{
+  "App": "Lively",
+  "Phase": "visible",
+  "Seconds": 28.2818834,
+  "Processes": [
+    {
+      "ProcessName": "Lively",
+      "Id": 26392
+    },
+    {
+      "ProcessName": "Lively.Watchdog",
+      "Id": 19032
+    },
+    {
+      "ProcessName": "mpv",
+      "Id": 20568
+    }
+  ],
+  "StablePids": true,
+  "AppCpuOneCorePct": 1.767200087766225,
+  "DwmCpuOneCorePct": 0.0,
+  "Rows": [
+    {
+      "Foreground": "HwndWrapper[Lively;;85576b9d-b951-4f11-a140-1d3dcf810f66]:26392",
+      "PrivateMiB": 514.3,
+      "WorkingMiB": 636.0,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    },
+    {
+      "Foreground": "HwndWrapper[Lively;;85576b9d-b951-4f11-a140-1d3dcf810f66]:26392",
+      "PrivateMiB": 511.9,
+      "WorkingMiB": 633.9,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    },
+    {
+      "Foreground": "HwndWrapper[Lively;;85576b9d-b951-4f11-a140-1d3dcf810f66]:26392",
+      "PrivateMiB": 510.9,
+      "WorkingMiB": 633.1,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    },
+    {
+      "Foreground": "HwndWrapper[Lively;;85576b9d-b951-4f11-a140-1d3dcf810f66]:26392",
+      "PrivateMiB": 510.8,
+      "WorkingMiB": 633.1,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    },
+    {
+      "Foreground": "HwndWrapper[Lively;;85576b9d-b951-4f11-a140-1d3dcf810f66]:26392",
+      "PrivateMiB": 511.4,
+      "WorkingMiB": 633.0,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    },
+    {
+      "Foreground": "HwndWrapper[Lively;;85576b9d-b951-4f11-a140-1d3dcf810f66]:26392",
+      "PrivateMiB": 517.2,
+      "WorkingMiB": 640.4,
+      "DecodePeak": 0.0,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 342.8
+    }
+  ]
+}

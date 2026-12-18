@@ -1,0 +1,59 @@
+{
+  "App": "Windows",
+  "Phase": "visible",
+  "Seconds": 27.662878,
+  "Processes": [],
+  "StablePids": true,
+  "AppCpuOneCorePct": 0.0,
+  "DwmCpuOneCorePct": 0.0,
+  "Rows": [
+    {
+      "Foreground": ":0",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": ":0",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": ":0",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": ":0",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": ":0",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    },
+    {
+      "Foreground": ":0",
+      "PrivateMiB": 0.0,
+      "WorkingMiB": 0.0,
+      "DecodePeak": null,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 0.0
+    }
+  ]
+}

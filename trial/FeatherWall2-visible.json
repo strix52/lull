@@ -1,0 +1,52 @@
+{
+  "App": "FeatherWall",
+  "Phase": "visible",
+  "Seconds": 18.6052306,
+  "Processes": [
+    {
+      "ProcessName": "featherwall",
+      "Id": 17356
+    }
+  ],
+  "StablePids": true,
+  "AppCpuOneCorePct": 13.515005305107989,
+  "DwmCpuOneCorePct": null,
+  "Rows": [
+    {
+      "Foreground": "Shell_TrayWnd:2568",
+      "ForegroundRect": "0,816,1536,864",
+      "PrivateMiB": 187.8,
+      "WorkingMiB": 219.2,
+      "DecodePeak": 5.718100366073411,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 110.8
+    },
+    {
+      "Foreground": "Shell_TrayWnd:2568",
+      "ForegroundRect": "0,816,1536,864",
+      "PrivateMiB": 182.9,
+      "WorkingMiB": 214.2,
+      "DecodePeak": 5.52112007695435,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 116.8
+    },
+    {
+      "Foreground": "Shell_TrayWnd:2568",
+      "ForegroundRect": "0,816,1536,864",
+      "PrivateMiB": 190.0,
+      "WorkingMiB": 225.9,
+      "DecodePeak": 5.8049582119653955,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 116.8
+    },
+    {
+      "Foreground": "Shell_TrayWnd:2568",
+      "ForegroundRect": "0,816,1536,864",
+      "PrivateMiB": 192.7,
+      "WorkingMiB": 224.6,
+      "DecodePeak": 7.768100058143464,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 124.8
+    }
+  ]
+}

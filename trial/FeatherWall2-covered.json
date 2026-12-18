@@ -1,0 +1,52 @@
+{
+  "App": "FeatherWall",
+  "Phase": "covered",
+  "Seconds": 18.2455163,
+  "Processes": [
+    {
+      "ProcessName": "featherwall",
+      "Id": 17356
+    }
+  ],
+  "StablePids": true,
+  "AppCpuOneCorePct": 11.045957732966405,
+  "DwmCpuOneCorePct": null,
+  "Rows": [
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.39a57a8_r3_ad1:14820",
+      "ForegroundRect": "543,344,993,556",
+      "PrivateMiB": 188.8,
+      "WorkingMiB": 221.1,
+      "DecodePeak": 6.474406264791191,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 116.8
+    },
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.39a57a8_r3_ad1:14820",
+      "ForegroundRect": "543,344,993,556",
+      "PrivateMiB": 189.7,
+      "WorkingMiB": 222.1,
+      "DecodePeak": 6.971410315532547,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 116.8
+    },
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.39a57a8_r3_ad1:14820",
+      "ForegroundRect": "543,344,993,556",
+      "PrivateMiB": 192.7,
+      "WorkingMiB": 224.4,
+      "DecodePeak": 6.2438255890617835,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 116.8
+    },
+    {
+      "Foreground": "WindowsForms10.Window.8.app.0.39a57a8_r3_ad1:14820",
+      "ForegroundRect": "543,344,993,556",
+      "PrivateMiB": 187.9,
+      "WorkingMiB": 219.8,
+      "DecodePeak": 5.727373638858417,
+      "DedicatedMiB": 0.0,
+      "SharedMiB": 116.8
+    }
+  ]
+}
