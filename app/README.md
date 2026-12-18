@@ -88,7 +88,7 @@ The log is `%APPDATA%\LiveWallpaper\wallpaper.log`. The app clears it at each st
 
 ## Tested
 
-Release binary: 317,440 bytes. `cargo fmt --check` and `cargo clippy --release -- -D warnings` are clean. `cargo test` runs 13 unit tests (config parsing, cover-fit math, coverage area math, seek target, time conversion, swap-chain rebuild check). All pass.
+Release binary: 361,472 bytes (0.1.1, with the icon and version resource). `cargo fmt --check` and `cargo clippy --release -- -D warnings` are clean. `cargo test` runs 13 unit tests (config parsing, cover-fit math, coverage area math, seek target, time conversion, swap-chain rebuild check). All pass.
 
 Live test of the kept-frame release, 2026-12-18, one 1920x1080 display, frame-server renderer, `clips\anime-lake-pagoda.mp4`. Other windows were minimized. A borderless opaque test window over the primary screen covered the desktop, and closing it uncovered the desktop. (After `UndoMinimizeALL()`, komorebi tiled the windows side by side, so no single window covered 95%.)
 
@@ -147,7 +147,6 @@ Not tested:
 
 - A new video is saved when the player opens it. A file that opens but then fails later (for example a decode error) can still be saved.
 - The app plays on the primary display only.
-- The exe has no file icon. The tray icons are drawn in code.
 - The app assumes the session is unlocked when it starts.
 - A resume at a saved position costs about 90 MB more while playing (see Tested).
 - A full teardown (display change, Explorer restart and so on) forgets the position. The next open starts at 0.

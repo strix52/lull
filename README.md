@@ -1,18 +1,26 @@
+<img src="app/assets/lull.png" width="96" alt="Lull icon">
+
 # Lull
 
 A video wallpaper for Windows 11 that stops when you can't see it.
 
 Lull plays one looping video behind your desktop icons. When a window covers the desktop, the screen locks or the display turns off, it pauses. After 20 seconds paused, it closes the decoder and keeps the last frame on screen, so nothing visibly changes and the memory goes back. Uncover the desktop and it picks up from the same frame.
 
-It is a 317 KB Rust binary with a tray icon. No installer, no UI framework, no runtime to install.
+It is a 360 KB Rust binary with a tray icon. No UI framework and no runtime to install.
 
 ## Install
 
-1. Download `lull-0.1.0-windows-x64.zip` from [Releases](https://github.com/strix52/lull/releases).
-2. Unzip it anywhere and run `lull.exe`.
+1. Download `lull-0.1.1-windows-x64.zip` from [Releases](https://github.com/strix52/lull/releases) and unzip it.
+2. In that folder, run:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File install.ps1 -Autostart
+   ```
+
+   This copies `lull.exe` to `%LOCALAPPDATA%\Programs\Lull`, adds a Start menu shortcut (so Windows Search finds it) and starts Lull at sign-in. Leave out `-Autostart` if you don't want that. `-Uninstall` removes all three.
 3. Right-click the tray icon and pick **Choose video…**.
 
-The exe is not signed. SmartScreen will warn on first run: click **More info**, then **Run anyway**.
+You can also skip the script and run `lull.exe` from anywhere. The exe is not signed, so SmartScreen will warn on first run: click **More info**, then **Run anyway**.
 
 ## Use
 
