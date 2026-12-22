@@ -12,6 +12,8 @@ use windows::Win32::System::Registry::{
 use windows::core::{PCWSTR, Result, w};
 
 pub const APP_DIR: &str = "Lull";
+/// `DWPOS_FILL`: fill the screen and crop, as Lull shows videos.
+const FILL: i32 = 4;
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const RUN_VALUE: PCWSTR = w!("Lull");
 
@@ -21,13 +23,23 @@ pub enum Renderer {
     MediaEngine,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     pub video: Option<PathBuf>,
     pub paused: bool,
     pub renderer: Renderer,
     /// Pause while Energy Saver or Battery Saver is on. Off by default.
     pub pause_on_energy_saver: bool,
+    /// Pause while one of these programs is in front. Lower-case exe names.
+    pub pause_apps: Vec<String>,
+    /// Folder whose videos play in turn.
+    pub playlist: Option<PathBuf>,
+    /// Minutes between playlist videos. 0 changes only by hand.
+    pub playlist_minutes: u32,
+    /// The Windows wallpaper from before Lull set a still, and its position
+    /// (`DESKTOP_WALLPAPER_POSITION`).
+    pub original_wallpaper: Option<PathBuf>,
+    pub original_position: i32,
 }
 
 impl Default for Config {
@@ -37,6 +49,11 @@ impl Default for Config {
             paused: false,
             renderer: Renderer::FrameServer,
             pause_on_energy_saver: false,
+            pause_apps: Vec::new(),
+            playlist: None,
+            playlist_minutes: 30,
+            original_wallpaper: None,
+            original_position: FILL,
         }
     }
 }
@@ -65,7 +82,22 @@ impl Config {
             };
             let value = value.trim();
             match key.trim().to_ascii_lowercase().as_str() {
-                "video" => config.video = (!value.is_empty()).then(|| PathBuf::from(value)),
+                "video" => config.video = path(value),
+                "pause_apps" => {
+                    config.pause_apps = value
+                        .split(';')
+                        .map(|name| name.trim().to_lowercase())
+                        .filter(|name| !name.is_empty())
+                        .collect();
+                }
+                "playlist" => config.playlist = path(value),
+                "playlist_minutes" => {
+                    config.playlist_minutes = value.parse().unwrap_or(config.playlist_minutes);
+                }
+                "original_wallpaper" => config.original_wallpaper = path(value),
+                "original_position" => {
+                    config.original_position = value.parse().unwrap_or(FILL);
+                }
                 "paused" => config.paused = is_true(value),
                 "pause_on_energy_saver" => config.pause_on_energy_saver = is_true(value),
                 "renderer" => {
@@ -81,18 +113,27 @@ impl Config {
     }
 
     pub fn to_text(&self) -> String {
-        let video = self
-            .video
-            .as_deref()
-            .map(|path| path.to_string_lossy())
-            .unwrap_or_default();
+        let text = |path: &Option<PathBuf>| {
+            path.as_deref()
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
         let renderer = match self.renderer {
             Renderer::FrameServer => "frame-server",
             Renderer::MediaEngine => "media-engine",
         };
         format!(
-            "# Lull settings\r\nvideo={video}\r\npaused={}\r\nrenderer={renderer}\r\npause_on_energy_saver={}\r\n",
-            self.paused, self.pause_on_energy_saver
+            "# Lull settings\r\nvideo={}\r\npaused={}\r\nrenderer={renderer}\r\n\
+             pause_on_energy_saver={}\r\npause_apps={}\r\nplaylist={}\r\n\
+             playlist_minutes={}\r\noriginal_wallpaper={}\r\noriginal_position={}\r\n",
+            text(&self.video),
+            self.paused,
+            self.pause_on_energy_saver,
+            self.pause_apps.join(";"),
+            text(&self.playlist),
+            self.playlist_minutes,
+            text(&self.original_wallpaper),
+            self.original_position,
         )
     }
 
@@ -103,6 +144,10 @@ impl Config {
         fs::write(&temp, self.to_text())?;
         fs::rename(temp, dir.join("config.ini"))
     }
+}
+
+fn path(value: &str) -> Option<PathBuf> {
+    (!value.is_empty()).then(|| PathBuf::from(value))
 }
 
 fn is_true(value: &str) -> bool {
@@ -155,6 +200,11 @@ mod tests {
             paused: true,
             renderer: Renderer::MediaEngine,
             pause_on_energy_saver: true,
+            pause_apps: vec!["game.exe".into(), "my editor.exe".into()],
+            playlist: Some(PathBuf::from(r"D:\Videos")),
+            playlist_minutes: 0,
+            original_wallpaper: Some(PathBuf::from(r"D:\Pictures\a.jpg")),
+            original_position: 2,
         };
         assert_eq!(Config::parse(&config.to_text()), config);
     }
@@ -168,5 +218,10 @@ mod tests {
         assert!(!config.pause_on_energy_saver);
         assert!(Config::parse("pause_on_energy_saver=1").pause_on_energy_saver);
         assert_eq!(Config::parse(""), Config::default());
+        assert_eq!(
+            Config::parse("pause_apps= Game.EXE ;; b.exe;").pause_apps,
+            ["game.exe", "b.exe"]
+        );
+        assert_eq!(Config::parse("playlist_minutes=soon").playlist_minutes, 30);
     }
 }

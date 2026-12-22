@@ -1,7 +1,8 @@
 use std::sync::atomic::{AtomicIsize, Ordering};
 
 use windows::Win32::Foundation::{
-    E_FAIL, ERROR_CLASS_ALREADY_EXISTS, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+    CloseHandle, E_FAIL, ERROR_CLASS_ALREADY_EXISTS, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT,
+    WPARAM,
 };
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
@@ -11,8 +12,13 @@ use windows::Win32::Graphics::Gdi::{
     MonitorFromPoint,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, Error, Result, w};
+use windows::core::{BOOL, Error, PWSTR, Result, w};
+
+use crate::log::log;
 
 static NEXT_WINDOW_ID: AtomicIsize = AtomicIsize::new(1);
 
@@ -22,6 +28,8 @@ pub struct Desktop {
     pub height: u32,
     parent: HWND,
     icons: HWND,
+    /// Explorer's wallpaper window, when it had one at attach time.
+    worker: Option<HWND>,
     window_id: isize,
 }
 
@@ -29,6 +37,21 @@ impl Desktop {
     pub fn attach() -> Result<Self> {
         unsafe {
             let parent = FindWindowW(w!("Progman"), None)?;
+            // Ask Explorer to draw the stock wallpaper in its own WorkerW below the
+            // icon view. Without this, a fresh Explorer session (after a reboot)
+            // paints the wallpaper inside the icon view, which hides our window.
+            // The message is undocumented; every live wallpaper app sends it.
+            for (wparam, lparam) in [(0xD, 1), (0, 0)] {
+                let _ = SendMessageTimeoutW(
+                    parent,
+                    0x052C,
+                    WPARAM(wparam),
+                    LPARAM(lparam),
+                    SMTO_ABORTIFHUNG,
+                    1000,
+                    None,
+                );
+            }
             let icons = FindWindowExW(Some(parent), None, w!("SHELLDLL_DefView"), None)?;
             if !has_ex_style(parent, WS_EX_NOREDIRECTIONBITMAP)
                 || !has_ex_style(icons, WS_EX_LAYERED)
@@ -37,6 +60,11 @@ impl Desktop {
                     E_FAIL,
                     "Explorer does not expose the raised desktop",
                 ));
+            }
+
+            let worker = wallpaper_worker(parent);
+            if worker.is_none() {
+                log!("Explorer made no wallpaper window; it may paint over the video");
             }
 
             let monitor = primary_monitor()?;
@@ -85,6 +113,7 @@ impl Desktop {
                 height: height as u32,
                 parent,
                 icons,
+                worker,
                 window_id,
             };
 
@@ -115,6 +144,8 @@ impl Desktop {
                 || GetParent(self.icons).ok() != Some(self.parent)
                 || GetWindow(self.icons, GW_HWNDNEXT).ok() != Some(self.hwnd)
                 || !IsWindowVisible(self.hwnd).as_bool()
+                // Without it, Explorer paints the wallpaper over the video.
+                || (self.worker.is_some() && wallpaper_worker(self.parent) != self.worker)
             {
                 return false;
             }
@@ -145,30 +176,98 @@ impl Drop for Desktop {
     }
 }
 
-/// True when one visible top-level window above the desktop hides at least
-/// 95% of the primary work area. Walks the Z-order from the top once and stops
-/// at the desktop windows.
+fn wallpaper_worker(parent: HWND) -> Option<HWND> {
+    unsafe { FindWindowExW(Some(parent), None, w!("WorkerW"), None) }.ok()
+}
+
+/// True when the visible top-level windows above the desktop together hide at
+/// least 95% of the primary work area, so tiled windows count too. Walks the
+/// Z-order from the top once and stops at the desktop windows.
 pub fn covered() -> bool {
     let Ok(monitor) = primary_monitor() else {
         return false;
     };
     let mut search = Cover {
-        work: monitor.rcWork,
         shell: unsafe { GetShellWindow() },
-        found: false,
+        uncovered: Uncovered::new(monitor.rcWork),
     };
-    if rectangle_area(search.work) == 0 {
+    if search.uncovered.total == 0 {
         return false;
     }
     // EnumWindows reports an error when the callback stops early; that is expected.
     let _ = unsafe { EnumWindows(Some(cover_proc), LPARAM(&raw mut search as isize)) };
-    search.found
+    search.uncovered.mostly_hidden()
 }
 
 struct Cover {
-    work: RECT,
     shell: HWND,
-    found: bool,
+    uncovered: Uncovered,
+}
+
+/// The parts of the work area that no window hides, as disjoint rectangles.
+struct Uncovered {
+    total: i64,
+    parts: Vec<RECT>,
+}
+
+impl Uncovered {
+    fn new(work: RECT) -> Self {
+        Self {
+            total: rectangle_area(work),
+            parts: vec![work],
+        }
+    }
+
+    fn touches(&self, window: RECT) -> bool {
+        self.parts
+            .iter()
+            .any(|&part| rectangle_area(intersection(part, window)) > 0)
+    }
+
+    fn hide(&mut self, window: RECT) {
+        let mut left = Vec::with_capacity(self.parts.len() + 3);
+        for part in self.parts.drain(..) {
+            let hit = intersection(part, window);
+            if rectangle_area(hit) == 0 {
+                left.push(part);
+                continue;
+            }
+            // Full-width strips above and below, then the two sides.
+            left.extend(
+                [
+                    RECT {
+                        bottom: hit.top,
+                        ..part
+                    },
+                    RECT {
+                        top: hit.bottom,
+                        ..part
+                    },
+                    RECT {
+                        right: hit.left,
+                        top: hit.top,
+                        bottom: hit.bottom,
+                        ..part
+                    },
+                    RECT {
+                        left: hit.right,
+                        top: hit.top,
+                        bottom: hit.bottom,
+                        ..part
+                    },
+                ]
+                .into_iter()
+                .filter(|&rect| rectangle_area(rect) > 0),
+            );
+        }
+        self.parts = left;
+    }
+
+    /// True when at most 5% is still uncovered.
+    fn mostly_hidden(&self) -> bool {
+        let left: i64 = self.parts.iter().copied().map(rectangle_area).sum();
+        left * 100 <= self.total * 5
+    }
 }
 
 unsafe extern "system" fn cover_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -176,11 +275,10 @@ unsafe extern "system" fn cover_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
     if hwnd == search.shell || is_desktop_class(hwnd) {
         return false.into();
     }
-    if unsafe { hides_work_area(hwnd, search.work) } {
-        search.found = true;
-        return false.into();
+    if let Some(bounds) = unsafe { opaque_bounds(hwnd, &search.uncovered) } {
+        search.uncovered.hide(bounds);
     }
-    true.into()
+    (!search.uncovered.mostly_hidden()).into()
 }
 
 fn class_name(hwnd: HWND) -> String {
@@ -193,8 +291,9 @@ fn is_desktop_class(hwnd: HWND) -> bool {
     matches!(class_name(hwnd).as_str(), "Progman" | "WorkerW")
 }
 
-/// Cheap tests first; the DWM queries run only for big, visible candidates.
-unsafe fn hides_work_area(hwnd: HWND, work: RECT) -> bool {
+/// The area an opaque window hides. Cheap tests first; the DWM queries run only
+/// for visible windows over a part that is still uncovered.
+unsafe fn opaque_bounds(hwnd: HWND, uncovered: &Uncovered) -> Option<RECT> {
     unsafe {
         if !IsWindowVisible(hwnd).as_bool()
             || IsIconic(hwnd).as_bool()
@@ -203,11 +302,11 @@ unsafe fn hides_work_area(hwnd: HWND, work: RECT) -> bool {
                 WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
             )
         {
-            return false;
+            return None;
         }
         let mut rough = RECT::default();
-        if GetWindowRect(hwnd, &mut rough).is_err() || !mostly_covers(work, rough) {
-            return false;
+        if GetWindowRect(hwnd, &mut rough).is_err() || !uncovered.touches(rough) {
+            return None;
         }
         // A layered window counts only when it is opaque. Per-pixel alpha
         // windows (no attributes), color keys and partial alpha do not.
@@ -217,7 +316,7 @@ unsafe fn hides_work_area(hwnd: HWND, work: RECT) -> bool {
                 || flags.contains(LWA_COLORKEY)
                 || (flags.contains(LWA_ALPHA) && alpha < 255)
             {
-                return false;
+                return None;
             }
         }
         if matches!(
@@ -228,11 +327,11 @@ unsafe fn hides_work_area(hwnd: HWND, work: RECT) -> bool {
                 | "MultitaskingViewFrame"
                 | "XamlExplorerHostIslandWindow"
         ) {
-            return false;
+            return None;
         }
         // A custom window region can leave parts of its frame uncovered.
         if GetWindowRgnBox(hwnd, &mut RECT::default()).0 != 0 {
-            return false;
+            return None;
         }
         let mut cloaked = 0u32;
         if DwmGetWindowAttribute(
@@ -244,7 +343,7 @@ unsafe fn hides_work_area(hwnd: HWND, work: RECT) -> bool {
         .is_err()
             || cloaked != 0
         {
-            return false;
+            return None;
         }
         let mut bounds = RECT::default();
         DwmGetWindowAttribute(
@@ -254,20 +353,58 @@ unsafe fn hides_work_area(hwnd: HWND, work: RECT) -> bool {
             size_of::<RECT>() as u32,
         )
         .is_ok()
-            && mostly_covers(work, bounds)
+        .then_some(bounds)
     }
 }
 
-/// True when `window` covers at least 95% of `work`.
-fn mostly_covers(work: RECT, window: RECT) -> bool {
-    let area = rectangle_area(work);
-    let intersection = RECT {
-        left: work.left.max(window.left),
-        top: work.top.max(window.top),
-        right: work.right.min(window.right),
-        bottom: work.bottom.min(window.bottom),
-    };
-    area > 0 && rectangle_area(intersection) * 100 >= area * 95
+/// The overlap. Its area is 0 when the rectangles do not meet.
+fn intersection(a: RECT, b: RECT) -> RECT {
+    RECT {
+        left: a.left.max(b.left),
+        top: a.top.max(b.top),
+        right: a.right.min(b.right),
+        bottom: a.bottom.min(b.bottom),
+    }
+}
+
+/// The exe name, in lower case, of the window in front.
+pub fn foreground_app(cache: &mut ForegroundApp) -> Option<&str> {
+    let hwnd = unsafe { GetForegroundWindow() };
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
+    if pid == 0 {
+        return None;
+    }
+    if cache.key != (hwnd.0 as isize, pid) {
+        cache.key = (hwnd.0 as isize, pid);
+        cache.name = process_name(pid);
+    }
+    cache.name.as_deref()
+}
+
+/// Keeps the last name, so the poll opens a process only when focus moves.
+#[derive(Default)]
+pub struct ForegroundApp {
+    key: (isize, u32),
+    name: Option<String>,
+}
+
+fn process_name(pid: u32) -> Option<String> {
+    let mut buffer = vec![0u16; 1024];
+    let mut length = buffer.len() as u32;
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let result = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &mut length,
+        );
+        let _ = CloseHandle(process);
+        result.ok()?;
+    }
+    let path = String::from_utf16_lossy(&buffer[..length as usize]);
+    Some(path.rsplit('\\').next()?.to_lowercase())
 }
 
 fn primary_monitor() -> Result<MONITORINFO> {
@@ -316,36 +453,58 @@ mod tests {
         bottom: 1032,
     };
 
+    fn hidden_by(windows: &[(i32, i32, i32, i32)]) -> bool {
+        let mut uncovered = Uncovered::new(WORK);
+        for &(left, top, right, bottom) in windows {
+            uncovered.hide(RECT {
+                left,
+                top,
+                right,
+                bottom,
+            });
+        }
+        uncovered.mostly_hidden()
+    }
+
     #[test]
     fn maximized_window_covers() {
-        let frame = RECT {
-            left: 0,
-            top: 0,
-            right: 1920,
-            bottom: 1032,
-        };
-        assert!(mostly_covers(WORK, frame));
+        assert!(hidden_by(&[(0, 0, 1920, 1032)]));
+        assert!(hidden_by(&[(-8, -8, 1928, 1040)]));
     }
 
     #[test]
-    fn half_window_does_not_cover() {
-        let frame = RECT {
-            left: 0,
-            top: 0,
-            right: 960,
-            bottom: 1032,
-        };
-        assert!(!mostly_covers(WORK, frame));
+    fn partial_windows_do_not_cover() {
+        assert!(!hidden_by(&[]));
+        assert!(!hidden_by(&[(0, 0, 960, 1032)]));
+        // Two windows in the same place still hide only that place.
+        assert!(!hidden_by(&[(0, 0, 960, 1032), (0, 0, 960, 1032)]));
+        // Another monitor.
+        assert!(!hidden_by(&[(1920, 0, 3840, 1080)]));
     }
 
     #[test]
-    fn window_on_other_monitor_does_not_cover() {
-        let frame = RECT {
-            left: 1920,
-            top: 0,
-            right: 3840,
-            bottom: 1080,
-        };
-        assert!(!mostly_covers(WORK, frame));
+    fn tiled_windows_cover_together() {
+        assert!(hidden_by(&[(3, 3, 958, 1029), (962, 3, 1917, 1029)]));
+        assert!(hidden_by(&[
+            (3, 3, 958, 1029),
+            (962, 3, 1917, 514),
+            (962, 518, 1917, 1029),
+        ]));
+        // One tile of three is missing.
+        assert!(!hidden_by(&[(3, 3, 958, 1029), (962, 3, 1917, 514)]));
+    }
+
+    #[test]
+    fn overlapping_windows_are_counted_once() {
+        let mut uncovered = Uncovered::new(WORK);
+        for (left, right) in [(0, 1000), (500, 1500)] {
+            uncovered.hide(RECT {
+                left,
+                right,
+                ..WORK
+            });
+        }
+        let left: i64 = uncovered.parts.iter().copied().map(rectangle_area).sum();
+        assert_eq!(left, 420 * 1032);
     }
 }

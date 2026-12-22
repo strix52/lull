@@ -11,6 +11,8 @@ These notes record how Lull was chosen and measured. They were written during de
 | [power-pacing-results.md](power-pacing-results.md) | Package power (RAPL) and PresentMon frame pacing on battery |
 | [content-formats.md](content-formats.md) | What Wallpaper Engine Workshop items contain, and which ones a video player can use |
 | [scene-web-procedural-research.md](scene-web-procedural-research.md) | Shader, Scene and Web wallpapers: cost and options |
+| [plan-0.2.md](plan-0.2.md) | Planned fixes and features, and later options for web and Live2D |
+| [plan-0.3.md](plan-0.3.md) | The settings window: why it is a separate program, and how it talks to Lull |
 | [validation.md](validation.md) | The original experiment plan and acceptance gates |
 
 The PowerShell harness used for the measurements is in [`../trial`](../trial). The result JSON and CSV files next to it are the raw data the notes cite. Binaries, screenshots and PresentMon captures are not in the repo.

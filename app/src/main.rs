@@ -10,6 +10,9 @@ mod dialog;
 mod frame_server;
 mod log;
 mod player;
+mod playlist;
+mod protocol;
+mod still;
 mod tray;
 
 use std::cell::{Cell, RefCell};
@@ -22,6 +25,7 @@ use std::time::Duration;
 use app::{App, Event, TIMER_POLL, TIMER_RELEASE, reason};
 use config::{Config, Renderer};
 use log::log;
+use protocol::*;
 use windows::Win32::Foundation::{
     CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0,
     WPARAM,
@@ -41,23 +45,23 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Shell::NIN_SELECT;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{GUID, PCWSTR, Result, w};
+use windows::core::{GUID, HSTRING, PCWSTR, Result, w};
 
 pub const WM_APP_TRAY: u32 = WM_APP + 1;
 pub const WM_APP_MEDIA_FAILED: u32 = WM_APP + 2;
 const WM_APP_DRAIN: u32 = WM_APP + 3;
 pub const WM_APP_DEVICE_LOST: u32 = WM_APP + 4;
 
-const CONTROL_CLASS: PCWSTR = w!("LullControl");
 const INSTANCE_MUTEX: PCWSTR = w!("Local\\Lull.Instance");
-const COPY_VIDEO: usize = 0x4c57_0001;
-const COPY_MAX_BYTES: usize = 64 * 1024;
 
+// Commands that only the tray menu uses. The rest are in `protocol`.
 const ID_CHOOSE: u32 = 1;
-const ID_PAUSE: u32 = 2;
-const ID_AUTOSTART: u32 = 3;
-const ID_EXIT: u32 = 4;
-const ID_SAVER: u32 = 5;
+const ID_PLAYLIST: u32 = 7;
+const ID_ADD_APP: u32 = 11;
+const ID_SETTINGS: u32 = 12;
+/// One id per program in the pause list.
+const ID_APPS: u32 = 200;
+const MAX_APPS: usize = 50;
 
 const USAGE: &str = "Usage: lull [--media-engine | --frame-server] [video] | --stop";
 
@@ -246,8 +250,9 @@ fn forward(command: Command) -> ExitCode {
                 ExitCode::FAILURE
             }
         }
+        // The Start menu shortcut of a running Lull opens its window.
         Command::Run { video: None, .. } | Command::Help => {
-            eprintln!("lull is already running");
+            open_settings();
             ExitCode::SUCCESS
         }
     }
@@ -302,6 +307,9 @@ fn run(video: Option<PathBuf>, renderer: Option<Renderer>) -> Result<()> {
     pump_pending();
     drain(hwnd);
     dispatch(hwnd, Event::Start);
+    if with_app(|app| app.current_video().is_none()).unwrap_or(false) && settings_exe().is_some() {
+        open_settings();
+    }
 
     let mut message = MSG::default();
     while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
@@ -370,6 +378,22 @@ fn shutdown() {
     drop(app);
 }
 
+fn settings_exe() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?.with_file_name(SETTINGS_EXE);
+    exe.is_file().then_some(exe)
+}
+
+/// Starts the settings window. A second copy only brings the first forward.
+fn open_settings() {
+    let Some(exe) = settings_exe() else {
+        eprintln!("lull is already running");
+        return;
+    };
+    if let Err(error) = std::process::Command::new(exe).spawn() {
+        log!("Settings window failed: {error}");
+    }
+}
+
 fn choose_video(hwnd: HWND) {
     let current = with_app(|app| app.current_video().map(Path::to_path_buf)).flatten();
     match dialog::choose_video(hwnd, current.as_deref()) {
@@ -379,49 +403,134 @@ fn choose_video(hwnd: HWND) {
     }
 }
 
+fn choose_playlist(hwnd: HWND) {
+    let current = with_app(|app| {
+        let folder = app
+            .playlist()
+            .or_else(|| app.current_video().and_then(Path::parent));
+        folder.map(Path::to_path_buf)
+    })
+    .flatten();
+    match dialog::choose_folder(hwnd, current.as_deref()) {
+        Ok(Some(folder)) => dispatch(hwnd, Event::Playlist(Some(folder))),
+        Ok(None) => {}
+        Err(error) => log!("Folder dialog failed: {error}"),
+    }
+}
+
+/// A popup menu under construction. Attached submenus are freed with it.
+struct Menu(HMENU);
+
+impl Menu {
+    fn new() -> Result<Self> {
+        unsafe { CreatePopupMenu() }.map(Self)
+    }
+
+    fn item(&self, id: u32, text: &str, flags: MENU_ITEM_FLAGS) {
+        let text = HSTRING::from(text);
+        let _ = unsafe { AppendMenuW(self.0, MF_STRING | flags, id as usize, &text) };
+    }
+
+    fn separator(&self) {
+        let _ = unsafe { AppendMenuW(self.0, MF_SEPARATOR, 0, PCWSTR::null()) };
+    }
+
+    fn submenu(&self, menu: Self, text: &str) {
+        let text = HSTRING::from(text);
+        unsafe {
+            if AppendMenuW(self.0, MF_POPUP, menu.0.0 as usize, &text).is_err() {
+                let _ = DestroyMenu(menu.0);
+            }
+        }
+    }
+}
+
+fn checked(on: bool) -> MENU_ITEM_FLAGS {
+    if on { MF_CHECKED } else { MF_UNCHECKED }
+}
+
+fn enabled(on: bool) -> MENU_ITEM_FLAGS {
+    if on { MF_ENABLED } else { MF_GRAYED }
+}
+
+fn build_menu(app: &App) -> Result<Menu> {
+    let playlist = Menu::new()?;
+    let on = app.playlist().is_some();
+    playlist.item(ID_NEXT, "Next video", enabled(on));
+    playlist.separator();
+    for (index, (minutes, text)) in INTERVALS.iter().enumerate() {
+        let flags = enabled(on) | checked(app.playlist_minutes() == *minutes);
+        playlist.item(ID_INTERVALS + index as u32, text, flags);
+    }
+    playlist.separator();
+    playlist.item(ID_PLAYLIST, "Choose folder…", MF_ENABLED);
+    playlist.item(ID_PLAYLIST_OFF, "Turn off", enabled(on));
+
+    let apps = Menu::new()?;
+    // A click on a listed program removes it. `&` marks a shortcut key.
+    for (index, name) in app.pause_apps().iter().take(MAX_APPS).enumerate() {
+        apps.item(ID_APPS + index as u32, &name.replace('&', "&&"), MF_CHECKED);
+    }
+    match app.last_app() {
+        Some(name) if !app.pause_apps().iter().any(|listed| listed == name) => {
+            let text = format!("Add {}", name.replace('&', "&&"));
+            apps.item(ID_ADD_APP, &text, MF_ENABLED);
+        }
+        None if app.pause_apps().is_empty() => {
+            apps.item(0, "Use a program first, then open this menu", MF_GRAYED);
+        }
+        _ => {}
+    }
+
+    let menu = Menu::new()?;
+    let pause = if app.manually_paused() {
+        "Resume"
+    } else {
+        "Pause"
+    };
+    if settings_exe().is_some() {
+        menu.item(ID_SETTINGS, "Open Lull", MF_DEFAULT);
+        menu.separator();
+    }
+    menu.item(ID_CHOOSE, "Choose video…", MF_ENABLED);
+    menu.item(ID_PAUSE, pause, enabled(!app.needs_video()));
+    menu.separator();
+    menu.submenu(playlist, "Playlist");
+    menu.submenu(apps, "Pause while using");
+    menu.separator();
+    menu.item(
+        ID_STILL,
+        "Use this frame as Windows wallpaper",
+        enabled(app.can_capture()),
+    );
+    if app.has_original_wallpaper() {
+        menu.item(ID_RESTORE, "Restore my wallpaper", MF_ENABLED);
+    }
+    menu.separator();
+    menu.item(
+        ID_SAVER,
+        "Pause on Energy Saver",
+        checked(app.pause_on_energy_saver()),
+    );
+    menu.item(
+        ID_AUTOSTART,
+        "Start with Windows",
+        checked(config::autostart_enabled()),
+    );
+    menu.separator();
+    menu.item(ID_EXIT, "Exit", MF_ENABLED);
+    Ok(menu)
+}
+
 fn show_menu(hwnd: HWND, x: i32, y: i32) {
-    let Some((paused, needs_video, saver)) = with_app(|app| {
-        (
-            app.manually_paused(),
-            app.needs_video(),
-            app.pause_on_energy_saver(),
-        )
-    }) else {
+    let Some(Ok(menu)) = with_app(build_menu) else {
         return;
     };
-    let autostart = config::autostart_enabled();
     let command = unsafe {
-        let Ok(menu) = CreatePopupMenu() else {
-            return;
-        };
-        let pause_flags = if needs_video { MF_GRAYED } else { MF_ENABLED };
-        let autostart_flags = if autostart { MF_CHECKED } else { MF_UNCHECKED };
-        let _ = AppendMenuW(menu, MF_STRING, ID_CHOOSE as usize, w!("Choose video…"));
-        let _ = AppendMenuW(
-            menu,
-            MF_STRING | pause_flags,
-            ID_PAUSE as usize,
-            if paused { w!("Resume") } else { w!("Pause") },
-        );
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        let _ = AppendMenuW(
-            menu,
-            MF_STRING | if saver { MF_CHECKED } else { MF_UNCHECKED },
-            ID_SAVER as usize,
-            w!("Pause on Energy Saver"),
-        );
-        let _ = AppendMenuW(
-            menu,
-            MF_STRING | autostart_flags,
-            ID_AUTOSTART as usize,
-            w!("Start with Windows"),
-        );
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-        let _ = AppendMenuW(menu, MF_STRING, ID_EXIT as usize, w!("Exit"));
         // Required so the menu closes when the user clicks elsewhere.
         let _ = SetForegroundWindow(hwnd);
         let command = TrackPopupMenuEx(
-            menu,
+            menu.0,
             (TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON).0,
             x,
             y,
@@ -429,18 +538,46 @@ fn show_menu(hwnd: HWND, x: i32, y: i32) {
             None,
         );
         let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
-        let _ = DestroyMenu(menu);
+        let _ = DestroyMenu(menu.0);
         command.0 as u32
     };
+    run_command(hwnd, command);
+}
+
+/// Runs a menu command. `WM_COMMAND` from the settings window also comes here.
+fn run_command(hwnd: HWND, command: u32) {
     match command {
+        ID_SETTINGS => open_settings(),
         ID_CHOOSE => choose_video(hwnd),
         ID_PAUSE => dispatch(hwnd, Event::TogglePause),
         ID_SAVER => dispatch(hwnd, Event::ToggleSaverPause),
         ID_AUTOSTART => app::toggle_autostart(),
+        ID_NEXT => dispatch(hwnd, Event::NextVideo),
+        ID_PLAYLIST => choose_playlist(hwnd),
+        ID_PLAYLIST_OFF => dispatch(hwnd, Event::Playlist(None)),
+        ID_STILL => dispatch(hwnd, Event::UseStill),
+        ID_RESTORE => dispatch(hwnd, Event::RestoreWallpaper),
+        ID_ADD_APP => {
+            if let Some(name) = with_app(|app| app.last_app().map(str::to_owned)).flatten() {
+                dispatch(hwnd, Event::ToggleApp(name));
+            }
+        }
         ID_EXIT => {
             let _ = unsafe { DestroyWindow(hwnd) };
         }
-        _ => {}
+        _ => {
+            if let Some((minutes, _)) = command
+                .checked_sub(ID_INTERVALS)
+                .and_then(|index| INTERVALS.get(index as usize))
+            {
+                dispatch(hwnd, Event::PlaylistMinutes(*minutes));
+            } else if let Some(index) = command.checked_sub(ID_APPS)
+                && let Some(name) =
+                    with_app(|app| app.pause_apps().get(index as usize).cloned()).flatten()
+            {
+                dispatch(hwnd, Event::ToggleApp(name));
+            }
+        }
     }
 }
 
@@ -469,21 +606,16 @@ fn on_tray(hwnd: HWND, event: u32, anchor: WPARAM) {
     }
 }
 
-/// Copies a video path out of a `WM_COPYDATA` message. Rejects anything that
-/// is not a plausible absolute path.
-unsafe fn copied_path(lparam: LPARAM) -> Option<PathBuf> {
+/// Copies the kind and the text out of a `WM_COPYDATA` message. Rejects empty,
+/// oversized and multi-line text.
+unsafe fn copied_text(lparam: LPARAM) -> Option<(usize, OsString)> {
     let data = lparam.0 as *const COPYDATASTRUCT;
     if data.is_null() {
         return None;
     }
     let data = unsafe { data.read_unaligned() };
     let bytes = data.cbData as usize;
-    if data.dwData != COPY_VIDEO
-        || data.lpData.is_null()
-        || bytes == 0
-        || !bytes.is_multiple_of(2)
-        || bytes > COPY_MAX_BYTES
-    {
+    if data.lpData.is_null() || bytes == 0 || !bytes.is_multiple_of(2) || bytes > COPY_MAX_BYTES {
         return None;
     }
     let mut units = vec![0u16; bytes / 2];
@@ -498,8 +630,34 @@ unsafe fn copied_path(lparam: LPARAM) -> Option<PathBuf> {
     if units.iter().any(|&unit| matches!(unit, 0 | 0x0a | 0x0d)) {
         return None;
     }
-    let path = PathBuf::from(OsString::from_wide(&units));
-    path.is_absolute().then_some(path)
+    Some((data.dwData, OsString::from_wide(&units)))
+}
+
+/// Runs a command that carries text. Returns false when it cannot work, so the
+/// sender can report the failure too.
+fn run_text_command(hwnd: HWND, kind: usize, text: OsString) -> bool {
+    let path = PathBuf::from(&text);
+    match kind {
+        COPY_VIDEO if path.is_absolute() => {
+            // A missing file is reported and ignored by the app.
+            let exists = path.is_file();
+            dispatch(hwnd, Event::Video(path));
+            exists
+        }
+        COPY_PLAYLIST if path.is_absolute() => {
+            let exists = path.is_dir();
+            dispatch(hwnd, Event::Playlist(Some(path)));
+            exists
+        }
+        COPY_TOGGLE_APP => match text.to_str().and_then(app::exe_name) {
+            Some(name) => {
+                dispatch(hwnd, Event::ToggleApp(name));
+                true
+            }
+            None => false,
+        },
+        _ => false,
+    }
 }
 
 /// Reads one `POWERBROADCAST_SETTING` without reading past a 1-byte field.
@@ -538,6 +696,12 @@ unsafe extern "system" fn window_proc(
             on_tray(hwnd, lparam.0 as u32 & 0xffff, wparam);
             LRESULT(0)
         }
+        WM_COMMAND => {
+            if let Some(_modal) = Modal::enter(hwnd) {
+                run_command(hwnd, wparam.0 as u32 & 0xffff);
+            }
+            LRESULT(0)
+        }
         WM_APP_MEDIA_FAILED => {
             dispatch(hwnd, Event::MediaFailed(wparam.0));
             LRESULT(0)
@@ -551,14 +715,9 @@ unsafe extern "system" fn window_proc(
             LRESULT(0)
         }
         WM_COPYDATA => {
-            let Some(path) = (unsafe { copied_path(lparam) }) else {
-                return LRESULT(0);
-            };
-            // A missing file is reported and ignored by the app; the sender
-            // gets 0 so it can report the failure too.
-            let exists = path.is_file();
-            dispatch(hwnd, Event::Video(path));
-            LRESULT(isize::from(exists))
+            let done = unsafe { copied_text(lparam) }
+                .is_some_and(|(kind, text)| run_text_command(hwnd, kind, text));
+            LRESULT(isize::from(done))
         }
         WM_CLOSE => {
             // Never destroy the window under a modal loop (menu or dialog).

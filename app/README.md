@@ -1,8 +1,8 @@
 # Lull tray app: build notes and test log
 
-Status 2026-12-18. First version of the resident tray app, plus fixes from a code review, plus a release that keeps the paused frame on screen. Builds clean, unit tests pass, and a short live smoke test passed on one 1920x1080 display.
+Status 2026-12-22: 0.3.0 is the current release. It adds the settings window ([../settings](../settings), [plan](../docs/plan-0.3.md)) and a short delay before a released decoder opens again. 0.2.0 added the reboot fix, the kept clip position, the playlist, app rules, the still wallpaper and coverage by tiled windows. 0.2.0 was never released on its own, so 0.3.0 contains both. For what was tested, and what was not, see [Tested](#tested).
 
-This is the minimal product built from the native prototype ([results](../docs/prototype-results.md)). It plays one video as the desktop wallpaper, behind the desktop icons. It uses one process, a tray icon, and no UI framework. The only dependencies are the `windows` and `windows-core` crates.
+This is the minimal product built from the native prototype ([results](../docs/prototype-results.md)). It plays one video as the desktop wallpaper, behind the desktop icons. It uses one process, a tray icon, and no UI framework. The settings window is a separate program. The only dependencies are the `windows` and `windows-core` crates.
 
 ## Build
 
@@ -11,7 +11,7 @@ cd app
 cargo build --release
 ```
 
-The binary is `target\release\live-wallpaper.exe`. Checks:
+The binary is `target\release\lull.exe`. On the owner's PC, follow the `rust-builds` skill: keep `target` warm, run one Cargo build at a time, and add `--locked -j 4`. Checks:
 
 ```powershell
 cargo fmt --check
@@ -19,16 +19,18 @@ cargo clippy --release -- -D warnings
 cargo test
 ```
 
+First build on the owner's i5-12450H laptop: 60-95 s for `lull.exe`, and 12 min 16 s for `lull-settings.exe`, including the GPUI dependencies.
+
 ## Run
 
 ```powershell
-live-wallpaper.exe                     # start with the saved video, or idle
-live-wallpaper.exe D:\videos\loop.mp4  # start with this video; save it once it opens
-live-wallpaper.exe --media-engine      # use the Media Engine renderer this run
-live-wallpaper.exe --stop              # exit the running instance
+lull.exe                     # start with the saved video, or idle
+lull.exe D:\videos\loop.mp4  # start with this video; save it once it opens
+lull.exe --media-engine      # use the Media Engine renderer this run
+lull.exe --stop              # exit the running instance
 ```
 
-Only one instance runs. A second launch with a video path sends the path to the running instance, which then plays it. If the file does not exist, the running instance shows a balloon and keeps its current video, and the second launch exits with code 1. A second launch with no path does nothing. `--stop` closes the running instance and waits up to 10 s for it to exit. It exits with code 1 when no instance runs.
+Only one instance runs. A second launch with a video path sends the path to the running instance, which then plays it. If the file does not exist, the running instance shows a balloon and keeps its current video, and the second launch exits with code 1. A second launch with no path opens the settings window if `lull-settings.exe` is next to `lull.exe`. A first start with no saved video opens it too. `--stop` closes the running instance and waits up to 10 s for it to exit. It exits with code 1 when no instance runs.
 
 The renderer flags apply only when the app starts. A running instance ignores them.
 
@@ -36,17 +38,18 @@ The renderer flags apply only when the app starts. A running instance ignores th
 
 - Left-click: pause or resume. With no video, or after a failure, left-click opens the file chooser.
 - While the menu or the file chooser is open, more tray clicks are ignored. An exit request (`--stop`) that arrives then waits until the menu or chooser closes.
-- Right-click menu: **Choose video…**, **Pause** / **Resume**, **Pause on Energy Saver**, **Start with Windows**, **Exit**.
+- Right-click menu: **Open Lull** (only with `lull-settings.exe` next to the app), **Choose video…**, **Pause** / **Resume**, **Playlist**, **Pause while using**, **Use this frame as Windows wallpaper**, **Restore my wallpaper** (only while there is one to restore), **Pause on Energy Saver**, **Start with Windows**, **Exit**.
+- The menu commands also arrive as `WM_COMMAND` on the `LullControl` window. The live tests post them there. The ids are the `ID_*` constants in `src/protocol.rs`. The settings window uses the same way.
 - Icon colors: blue = playing, amber = paused, gray = idle (no video or failed).
-- The tooltip shows the state and the pause reasons, for example `Paused (locked, covered)`.
+- The tooltip shows the state and one pause reason, for example `Paused (covered)`.
 
 **Pause on Energy Saver** is off by default. When it is off, Energy Saver and Battery Saver do not pause playback. The app still tracks both saver states, so turning the option on pauses at once if a saver is on. The choice is saved as `pause_on_energy_saver`.
 
-**Start with Windows** writes the value `LiveWallpaper` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Clearing the checkbox deletes the value.
+**Start with Windows** writes the value `Lull` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Clearing the checkbox deletes the value.
 
 ## Config
 
-The app keeps its settings in `%APPDATA%\LiveWallpaper\config.ini`. It writes the file when you pause or resume, change **Pause on Energy Saver**, and when a new video opens. A new video is saved only after the player opens it, so a missing or broken path is never saved. A hand-written parser reads it. It ignores unknown keys and lines that start with `#`, `;` or `[`.
+The app keeps its settings in `%APPDATA%\Lull\config.ini`. It writes the file when you change a setting from the menu and when a new video opens. A new video is saved only after the player opens it, so a missing or broken path is never saved. A hand-written parser reads it. It ignores unknown keys and lines that start with `#`, `;` or `[`.
 
 | Key | Values | Default |
 | --- | --- | --- |
@@ -54,18 +57,25 @@ The app keeps its settings in `%APPDATA%\LiveWallpaper\config.ini`. It writes th
 | `paused` | `true` / `false` (manual pause only) | `false` |
 | `renderer` | `frame-server` / `media-engine` | `frame-server` |
 | `pause_on_energy_saver` | `true` / `false` (`1` / `0` also read) | `false` |
+| `pause_apps` | Exe names separated by `;`, any case | none |
+| `playlist` | Full path to a folder | none (off) |
+| `playlist_minutes` | Minutes between videos; `0` = only by hand | `30` |
+| `original_wallpaper`, `original_position` | Written by **Use this frame as Windows wallpaper**, for the restore | none, `4` (fill) |
 
-The log is `%APPDATA%\LiveWallpaper\wallpaper.log`. The app clears it at each start. It also goes to stderr.
+The log is `%APPDATA%\Lull\wallpaper.log`. The app clears it at each start. It also goes to stderr.
 
 ## Behavior
 
 - **Renderer.** The default renderer is the WinRT `MediaPlayer` in frame-server mode. It copies each frame into a DXGI swap chain and shows it through DirectComposition. The video always fills the display (cover fit): the app keeps the aspect ratio and crops the overflow. The swap chain is never larger than the video, so a 4K video on a 1080p display is scaled down before the copy. The Media Engine renderer is kept for comparison benchmarks. It does not cover-fit.
-- **Desktop host.** The wallpaper is a child window of `Progman`, below the desktop icons. Until the first frame is shown, the window is transparent. So the stock wallpaper shows instead of black.
-- **Pause reasons.** The app pauses when any of these is true: manual pause, session locked, session disconnected, display off, Battery Saver or Energy Saver on (only with **Pause on Energy Saver** checked), or the desktop covered by a window. Session and power changes arrive as window messages (`WTSRegisterSessionNotification`, `GUID_CONSOLE_DISPLAY_STATE`, `GUID_POWER_SAVING_STATUS`, `GUID_ENERGY_SAVER_STATUS`). With the option on, any Energy Saver status other than 0 (off) pauses. Both savers show as `energy saver` in the tooltip. Notifications that arrive during startup are applied before the first open.
-- **Coverage.** Every 250 ms, one `EnumWindows` pass walks the top-level windows from the top of the Z-order down to `Progman` / `WorkerW`. The desktop counts as covered when one window hides at least 95% of the primary work area. The pass skips hidden, minimized, cloaked, tool, no-activate and click-through windows, the taskbar, and windows with a custom region. A layered window counts only when it is opaque: per-pixel alpha, color-key and partly transparent windows do not count. So a maximized window still pauses playback when the taskbar or the desktop has focus. The check runs only when coverage is the only thing that can pause the video.
-- **Release.** After 20 s paused, for any reason, the app closes the decoder (the `MediaPlayer`) and trims the graphics device. The wallpaper window, the DirectComposition tree and the swap chain stay, so the paused frame stays on screen. The log shows the position and the process memory. On resume, a new decoder starts at the saved position and presents into the same swap chain. It holds back frames until the seek completes (at most 2 s), so resume looks like a plain unpause. If the new decoder reports a different video size, the app builds a new swap chain and shows it after its first frame.
+- **Desktop host.** Before it attaches, the app sends `0x052C` to `Progman`. Explorer then draws the stock wallpaper in its own `WorkerW`, below the app's window. Without it, after a reboot, Explorer can paint over the video while the log says "Playing". If that `WorkerW` goes away later, the app attaches again. The wallpaper is a child window of `Progman`, below the desktop icons. Until the first frame is shown, the window is transparent. So the stock wallpaper shows instead of black.
+- **Pause reasons.** The app pauses when any of these is true: manual pause, session locked, session disconnected, display off, Battery Saver or Energy Saver on (only with **Pause on Energy Saver** checked), the desktop covered by windows, or a program from `pause_apps` in front. Session and power changes arrive as window messages (`WTSRegisterSessionNotification`, `GUID_CONSOLE_DISPLAY_STATE`, `GUID_POWER_SAVING_STATUS`, `GUID_ENERGY_SAVER_STATUS`). With the option on, any Energy Saver status other than 0 (off) pauses. Both savers show as `energy saver` in the tooltip. Notifications that arrive during startup are applied before the first open.
+- **Coverage.** Every 250 ms, one `EnumWindows` pass walks the top-level windows from the top of the Z-order down to `Progman` / `WorkerW`. The desktop counts as covered when the windows together hide at least 95% of the primary work area, so tiled windows count. Overlaps count once. The pass skips hidden, minimized, cloaked, tool, no-activate and click-through windows, the taskbar, and windows with a custom region. A layered window counts only when it is opaque: per-pixel alpha, color-key and partly transparent windows do not count. So a maximized window still pauses playback when the taskbar or the desktop has focus. The app rule is checked in the same pass. The check runs only while nothing else pauses the video.
+- **Release.** After 20 s paused, for any reason, the app closes the decoder (the `MediaPlayer`) and trims the graphics device. The wallpaper window, the DirectComposition tree and the swap chain stay, so the paused frame stays on screen. The log shows the position and the process memory. On resume, a new decoder starts at the saved position and presents into the same swap chain. It holds back frames until the seek completes (at most 2 s), so resume looks like a plain unpause. A released decoder opens again only after about 750 ms uncovered, so a switch between two full workspaces does not start it. If the new decoder reports a different video size, the app builds a new swap chain and shows it after its first frame.
 - **New video.** With the frame-server renderer, the current frame stays on screen until the new video presents its first frame. The wallpaper window is kept.
-- **Full teardown.** The window is cleared (stock wallpaper) only on Exit, failure, a lost graphics device, Explorer restart, a desktop host change, and a display change. The next open starts the video from the beginning.
+- **Full teardown.** The window is cleared (stock wallpaper) only on Exit, failure, a lost graphics device, Explorer restart, a desktop host change, and a display change. The next open continues at the saved position. A new video, and an open after a failure, start at 0.
+- **Playlist.** The folder is read again at each change. The videos play in name order. A timed change happens only during playback, and it does not clear a manual pause. **Next video** and a new choice do. A file that fails is skipped; when every file fails in a row, the app shows the failure. A video from another folder turns the playlist off.
+- **Still wallpaper.** The frame is copied to its own texture, because a flip-discard swap chain cannot be read back. It is saved as `%APPDATA%\Lull\still-<ms>.png` and set through `IDesktopWallpaper`. The command is gray while the decoder is released. **Restore my wallpaper** does nothing to a wallpaper you chose yourself since then.
+- **GIF.** The app refuses `.gif` with a balloon. `MediaPlayer` fails to open them.
 - **Media Engine renderer.** It keeps the old behavior: release closes it and clears the window, and a new video also clears the window first.
 - **Explorer restart.** On `TaskbarCreated`, the app adds the tray icon again and attaches a new wallpaper window.
 - **Failure.** If the video is missing, does not open, or has no video track (audio only), the app shows one balloon, goes idle and leaves the stock wallpaper visible.
@@ -81,12 +91,59 @@ The log is `%APPDATA%\LiveWallpaper\wallpaper.log`. The app clears it at each st
 | `src/frame_server.rs` | WinRT `MediaPlayer` frame server: long-lived display part (swap chain, DirectComposition) and a decoder that can be released; cover fit |
 | `src/player.rs` | Media Engine renderer |
 | `src/desktop.rs` | Desktop host window and coverage check |
+| `src/playlist.rs` | Videos in a folder, and the next one |
+| `src/still.rs` | Set and restore the Windows wallpaper, PNG writer |
 | `src/tray.rs` | Tray icon, drawn icons, balloon |
-| `src/dialog.rs` | File chooser |
+| `src/dialog.rs` | File, folder and program chooser. The settings window uses it too. |
+| `src/protocol.rs` | Commands and status text shared with the settings window |
 | `src/config.rs` | Config file and Start with Windows |
 | `src/log.rs` | Log file |
+| `../settings/src/main.rs` | Settings window: single instance, size, theme |
+| `../settings/src/view.rs` | Everything on the screen |
+| `../settings/src/link.rs` | Reads the status and sends commands |
+| `../settings/src/thumbnail.rs` | Video thumbnails from Windows |
 
 ## Tested
+
+### 0.3.0, 2026-12-22
+
+One 1920x1080 display at 125%, with komorebi. `cargo fmt --check` and clippy are clean in both crates. All 19 unit tests of `app` pass. The settings window has no unit tests; most of its controls were operated through the GPUI Kit driver in a dev build.
+
+| Check | Result |
+| --- | --- |
+| Open the window from the installed copy | It floats. komorebi does not tile it. |
+| Open time and memory | 0.2-0.3 s warm, 1.8 s the first time. 108 MB working set, 74 MB private. |
+| Close | The process ended 3 of 3 times. |
+| Maximize | The client area is exactly the work area (1920x1035). The whole page fits, in two columns. |
+| Small window | A scrollbar shows that there is more below. |
+| Playlist interval | "Every hour" saved `playlist_minutes=60`. |
+| App rule, add and remove | `pause_apps` changed in `config.ini` both times. |
+| Lull not running | The window says so and shows a Start button. The button was not pressed. |
+| 1, 2, 3 and 4 tiled windows | All paused playback. |
+| Drag a video onto the window | It plays (tested by hand by the owner). |
+| Drag a folder onto the window | The playlist starts (tested by hand by the owner). |
+
+Released without a recorded test: the file and folder choosers from the window, "Use this frame" from the window, keyboard focus, a timed playlist change, an Explorer restart.
+
+### 0.2.0, 2026-12-22
+
+One 1920x1080 display at 125%, on an empty komorebi workspace, about 1.5 minutes in total. Menu commands were posted as `WM_COMMAND`. `cargo fmt --check` and clippy are clean, and all 17 unit tests pass. The binary is 427,520 bytes.
+
+| Check | Result |
+| --- | --- |
+| Before: 0.1.1, running since a reboot | `Progman` had no `WorkerW` child. This is the state in which Explorer paints over the video. |
+| 0.2.0 attached | `WorkerW` sits below `LullDesktopHost`. Two screenshots 1 s apart show the clip moving. |
+| Two `WM_DISPLAYCHANGE` messages in a row | The clip continued at 1.68 s of a 5.33 s loop, not at 0. |
+| Use this frame, then restore | A 1920x1080 PNG that matches the screen. The original wallpaper and its position came back. |
+| Next video, with a broken file next in the list | Skipped; the next good file played 1.8 s after the click. |
+| App rule for a program in front that covers little | `Paused (app rule)`, and playback again when it closed. |
+| `.gif` | Without the check, `MediaPlayer` failed to open it. With it, the app refused it and kept its video. |
+| Exit from the menu | The stock wallpaper came back. |
+| Real reboot, started from the Run key | The clip plays on screen (confirmed by the owner). `WorkerW` sits below `LullDesktopHost`. |
+
+Not tested: an Explorer restart with 0.2.0, a timed playlist change, the new menus and folder chooser on screen.
+
+### 0.1.x, 2026-12-18
 
 Release binary: 361,472 bytes (0.1.1, with the icon and version resource). `cargo fmt --check` and `cargo clippy --release -- -D warnings` are clean. `cargo test` runs 13 unit tests (config parsing, cover-fit math, coverage area math, seek target, time conversion, swap-chain rebuild check). All pass.
 
@@ -149,4 +206,5 @@ Not tested:
 - The app plays on the primary display only.
 - The app assumes the session is unlocked when it starts.
 - A resume at a saved position costs about 90 MB more while playing (see Tested).
-- A full teardown (display change, Explorer restart and so on) forgets the position. The next open starts at 0.
+- With the Media Engine renderer, a full teardown starts the video at 0.
+- App rules compare exe names. Store apps that run in a shared frame all show as `applicationframehost.exe`.

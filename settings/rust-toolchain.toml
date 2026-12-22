@@ -1,0 +1,5 @@
+[toolchain]
+# GPUI 0.3 needs a newer Rust than Lull itself.
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

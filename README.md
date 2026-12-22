@@ -1,96 +1,165 @@
-<img src="app/assets/lull.png" width="96" alt="Lull icon">
+<div align="center">
+
+<img src="app/assets/lull.png" width="112" alt="Lull icon">
 
 # Lull
 
-A video wallpaper for Windows 11 that stops when you can't see it.
+**Video wallpaper for Windows 11. Pauses when the desktop is covered.**
 
-Lull plays one looping video behind your desktop icons. When a window covers the desktop, the screen locks or the display turns off, it pauses. After 20 seconds paused, it closes the decoder and keeps the last frame on screen, so nothing visibly changes and the memory goes back. Uncover the desktop and it picks up from the same frame.
+[![Release](https://img.shields.io/github/v/release/strix52/lull?color=3b6fc4)](https://github.com/strix52/lull/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/strix52/lull/total?color=3b6fc4)](https://github.com/strix52/lull/releases)
+![Windows 11](https://img.shields.io/badge/Windows-11-3b6fc4)
+[![MIT license](https://img.shields.io/github/license/strix52/lull?color=3b6fc4)](LICENSE)
 
-It is a 360 KB Rust binary with a tray icon. No UI framework and no runtime to install.
+[Install](#install) · [Features](#features) · [When it pauses](#when-it-pauses) · [How it works](#how-it-works) · [Build](#build-from-source) · [Limits](#limits)
+
+<img src="docs/images/hero.jpg" width="100%" alt="The Lull window floating over a desktop that plays a video of a pagoda by a lake">
+
+</div>
+
+Lull plays a looping video behind your desktop icons. It pauses when windows cover the desktop, when you lock the PC and when the display turns off. If it stays paused for 20 seconds, it also closes the video decoder, and memory use drops from 179 MB to 70 MB. The last frame stays on the desktop, and the video resumes from there.
+
+`lull.exe` is a 0.5 MB Rust program that runs in the tray. Settings are in a separate program, `lull-settings.exe`, which only runs while its window is open.
 
 ## Install
 
-1. Download `lull-0.1.1-windows-x64.zip` from [Releases](https://github.com/strix52/lull/releases) and unzip it.
-2. In that folder, run:
+1. Download `lull-…-windows-x64.zip` from the [latest release](https://github.com/strix52/lull/releases/latest) and unzip it.
+2. Open a terminal in that folder and run:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File install.ps1 -Autostart
    ```
 
-   This copies `lull.exe` to `%LOCALAPPDATA%\Programs\Lull`, adds a Start menu shortcut (so Windows Search finds it) and starts Lull at sign-in. Leave out `-Autostart` if you don't want that. `-Uninstall` removes all three.
-3. Right-click the tray icon and pick **Choose video…**.
+3. Choose a video in the window that opens, or drag one onto it.
 
-You can also skip the script and run `lull.exe` from anywhere. The exe is not signed, so SmartScreen will warn on first run: click **More info**, then **Run anyway**.
+This installs to `%LOCALAPPDATA%\Programs\Lull` and adds a Start menu shortcut. `-Autostart` makes Lull start when you sign in, and you can change that later in the window or the tray menu. No admin rights are needed. To uninstall, run the script with `-Uninstall`; your settings are kept.
 
-## Use
+> [!NOTE]
+> The exe files are not signed, so SmartScreen may warn you on the first run. Click **More info**, then **Run anyway**.
 
-From the tray icon:
+You can also run `lull.exe` from any folder without installing it. Keep `lull-settings.exe` in the same folder if you want the window. Without it, use the tray menu.
 
-- **Left-click** pauses or resumes.
-- **Choose video…** opens a file picker. MP4 with H.264 works out of the box. Other formats play if Windows has the codec (HEVC, VP9 and AV1 come from Microsoft Store extensions).
-- **Pause on Energy Saver** is off by default. Turn it on to stop playback when Windows Energy Saver or Battery Saver is active.
-- **Start with Windows** adds a per-user Run entry. No admin rights.
-- **Exit** removes the wallpaper window. Your normal wallpaper comes back at once.
+## Features
 
-The icon is blue while playing, amber while paused and gray with no video. Hover it to see why it paused, for example `Paused (locked, covered)`.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
+  <img align="right" width="420" src="docs/images/settings-light.png" alt="The Lull window: preview, playback controls, playlist and settings">
+</picture>
 
-From a terminal:
+- Pauses when windows together cover 95% of the desktop, including tiled layouts in komorebi
+- Shows the reason for a pause in the window and in the tray tooltip, which reads for example `Paused (covered)`
+- Plays a video or a folder that you drag onto the window
+- Plays a folder of videos in turn, changing every 10 minutes, 30 minutes, hour or day, or only when you click **Next**
+- Pauses while a program you pick is in front, at any window size
+- Can set the current frame as your Windows wallpaper, so the desktop looks the same before Lull starts, and can restore the old one
+- Can pause while Energy Saver is on (off by default)
+- Follows the Windows light or dark theme
+
+<br clear="right">
+
+### From the tray
+
+Left-click the icon to pause or resume, and right-click it for the menu. The icon is blue when playing, amber when paused and gray when no video is set or the video can't be played.
+
+### From a terminal
 
 ```powershell
-lull.exe D:\videos\loop.mp4   # play this video (sent to the running copy if there is one)
-lull.exe --stop               # exit the running copy
+lull.exe D:\videos\loop.mp4   # play this video
+lull.exe                      # open the window of the running copy
+lull.exe --stop               # exit
 ```
 
-Settings live in `%APPDATA%\Lull\config.ini`. The log is next to it.
+### Video formats
+
+H.264 MP4 files work on a standard Windows 11 install. HEVC, VP9 and AV1 need the codec extension from the Microsoft Store. GIFs are not supported, but ffmpeg can convert them:
+
+```powershell
+ffmpeg -i in.gif -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" out.mp4
+```
+
+From the Wallpaper Engine Workshop, **Video** items work because they are MP4 files. Scene and Web items don't.
 
 ## When it pauses
 
 | Trigger | How Lull detects it |
 | --- | --- |
-| A window hides 95% or more of the work area | `EnumWindows` walk of the Z-order every 250 ms, skipping cloaked, minimized and transparent windows |
-| Session locked or disconnected | `WTSRegisterSessionNotification` |
-| Display off | `GUID_CONSOLE_DISPLAY_STATE` |
-| Energy Saver or Battery Saver (opt-in) | `GUID_ENERGY_SAVER_STATUS`, `GUID_POWER_SAVING_STATUS` |
-| You clicked pause | Tray icon |
+| Windows together hide 95% or more of the work area | Walks the window order every 250 ms, and skips cloaked, minimized and transparent windows |
+| The session is locked or disconnected | `WTSRegisterSessionNotification` |
+| The display is off | `GUID_CONSOLE_DISPLAY_STATE` |
+| Energy Saver or Battery Saver is on (optional) | `GUID_ENERGY_SAVER_STATUS`, `GUID_POWER_SAVING_STATUS` |
+| A program from your app rules is in front | The foreground window, in the same 250 ms check |
+| You paused it | Tray icon or window |
 
-Measured on an i5-12450H laptop with a 1920x1080 display and a 1080p30 clip:
+### Memory and power
+
+Measured on an i5-12450H laptop with a 1920x1080 display and a 1080p, 30 fps clip:
 
 | State | Memory (working set) |
 | --- | ---: |
 | Playing | 179 MB |
-| Paused 20 s, decoder released | 70 MB |
+| Paused for 20 s, decoder closed | 70 MB |
 
-On battery, package power with Lull playing was 6.53 W against 6.72 W for a static desktop and 6.87 W for FeatherWall. That gap is inside the noise of a 6.5-minute run, so the honest reading is "no measurable cost" on this machine. Decoding runs on the GPU's video engine; the graphics plane added about 0.1 W. Method and raw data are in [docs/power-pacing-results.md](docs/power-pacing-results.md).
+The memory figures are from Lull 0.1. Power was measured on the prototype that came before it. On battery, average processor package power was 6.53 W with the prototype playing and 6.72 W with a static wallpaper, over 100 seconds each. Background activity moved the readings by more than that, so any extra draw was too small for this test to measure. See the [method and raw data](docs/power-pacing-results.md).
 
 ## How it works
 
-Lull uses the WinRT `MediaPlayer` in frame-server mode. Each decoded frame is copied with `CopyFrameToVideoSurface` into a D3D11 swap chain, which DirectComposition shows inside a child window of `Progman`, below the icon layer. The video is scaled to cover the display and cropped, not letterboxed.
+```mermaid
+flowchart LR
+    V[Video file] --> M["MediaPlayer<br>(GPU decode)"]
+    M -->|each frame| S[D3D11 swap chain]
+    S --> D[DirectComposition]
+    D --> W["Window behind<br>the desktop icons"]
+    P["Pause triggers"] -->|"pause, then close after 20 s"| M
+    U[lull-settings.exe] -->|window messages| L[lull.exe]
+    L --> P
+```
 
-Release closes only the `MediaPlayer` and trims the D3D device. The window, composition tree and swap chain stay, which is why the paused frame survives. Resume opens a new player, seeks to the saved position and holds frames back until the seek lands (2 s at most).
+Lull runs the WinRT `MediaPlayer` in frame-server mode. It copies each decoded frame into a D3D11 swap chain, and DirectComposition shows that inside a child window of `Progman`, below the icon layer. The video is scaled to fill the display, and the edges are cropped if the aspect ratio differs.
 
-Build notes, every behavior rule and the test log are in [app/README.md](app/README.md). Design notes and benchmarks against FeatherWall and Lively are in [docs/](docs/README.md).
+After 20 seconds paused, Lull closes the `MediaPlayer` and trims the D3D device but keeps the window and the swap chain, so the last frame remains visible. To resume, it opens a new player, seeks to the saved position and waits for the seek to finish before it shows new frames.
+
+The settings window is built with [GPUI](https://www.gpui.rs), the UI framework from the Zed editor. It sends window messages to `lull.exe`, which is the only process that writes the settings file.
+
+More detail: [build notes and test log](app/README.md) · [design notes and benchmarks](docs/README.md)
 
 ## Build from source
 
-Needs Rust 1.85 or later (edition 2024) and the MSVC toolchain.
+You need the MSVC build tools and [rustup](https://rustup.rs). `lull.exe` builds with Rust 1.88 or later. The window needs Rust 1.100.1, which rustup selects from `settings/rust-toolchain.toml`.
 
 ```powershell
-cd app
+git clone https://github.com/strix52/lull
+cd lull\app
 cargo build --release
-# target\release\lull.exe
+cd ..\settings
+cargo build --release
+cd ..
+powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-`cargo test` runs the unit tests. `cargo clippy --release -- -D warnings` is clean.
+On the laptop above, a first build took 60 to 95 seconds for `lull.exe` and 12 minutes for the settings window, most of it GPUI's dependencies.
 
-## Limits in 0.1.0
+| Folder | Content |
+| --- | --- |
+| [`app/`](app) | `lull.exe`: playback, pause rules, tray icon |
+| [`settings/`](settings) | `lull-settings.exe`: the window |
+| [`docs/`](docs/README.md) | Research, benchmarks and plans |
+| [`trial/`](trial) | Measurement scripts and raw data |
+
+## Limits
 
 - Primary display only.
-- Tested on one machine: Windows 11 build 26300, one 1920x1080 display at 100% scale.
-- A display change or Explorer restart rebuilds the wallpaper and starts the video from 0.
-- Resuming at a saved position costs about 90 MB more than starting from 0, until the next release.
-- No audio, by design.
-- Wallpaper Engine Scene and Web items are not supported. Workshop items of the Video type are plain MP4 files and play fine.
+- No sound.
+- No still images. Use the normal Windows wallpaper setting for those.
+- Tested on one PC: Windows 11 build 26300, one 1920x1080 display, 100% and 125% scale.
+- Resuming partway through a video uses about 90 MB more memory than playing from the start. That extra memory is freed the next time the decoder closes.
+- Some Store apps show up in app rules as `applicationframehost.exe`, because Windows hosts them in that process.
+
+Settings are in `%APPDATA%\Lull\config.ini`, and the log is `wallpaper.log` in the same folder. Please attach it when you [open an issue](https://github.com/strix52/lull/issues).
+
+## Credits
+
+The clips in the screenshots are from Pixabay, by Qika_Nugroho, MrBones03, tommyvideo and Iconikmg. They are not included in this repo.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The settings window contains GPUI and other open-source libraries, listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

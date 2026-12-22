@@ -20,7 +20,10 @@ use windows::Graphics::DirectX::Direct3D11::IDirect3DSurface;
 use windows::Media::Core::MediaSource;
 use windows::Media::Playback::{MediaPlaybackSession, MediaPlayer, MediaPlayerFailedEventArgs};
 use windows::Win32::Foundation::{E_INVALIDARG, E_UNEXPECTED, HWND, LPARAM, WPARAM};
-use windows::Win32::Graphics::Direct3D11::ID3D11Device;
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_BIND_RENDER_TARGET, D3D11_CPU_ACCESS_READ, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE,
+    D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, ID3D11Device, ID3D11Texture2D,
+};
 use windows::Win32::Graphics::DirectComposition::{
     DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR, DCompositionCreateDevice, IDCompositionDevice,
     IDCompositionTarget, IDCompositionTransform, IDCompositionVisual,
@@ -40,6 +43,7 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{HSTRING, IInspectable, Interface, PCWSTR, PWSTR, Result};
 
 use crate::log::log;
+use crate::still::Frame;
 
 /// The live wallpaper on one desktop host window. It has two parts:
 ///
@@ -72,13 +76,15 @@ fn notify(hwnd: usize, message: u32, generation: usize) {
 }
 
 impl Player {
-    /// A failure after `open` returns posts `WM_APP_MEDIA_FAILED` (or
-    /// `WM_APP_DEVICE_LOST`) with `generation` to `notify`.
+    /// Starts at `start`, or at the beginning. A failure after `open` returns
+    /// posts `WM_APP_MEDIA_FAILED` (or `WM_APP_DEVICE_LOST`) with `generation`
+    /// to `notify`.
     pub fn open(
         hwnd: HWND,
         width: u32,
         height: u32,
         path: &Path,
+        start: Option<TimeSpan>,
         notify_hwnd: HWND,
         generation: usize,
     ) -> Result<Self> {
@@ -88,7 +94,7 @@ impl Player {
             decoder: None,
             sink,
             path: path.to_owned(),
-            resume_at: None,
+            resume_at: start,
             notify,
         };
         player.reopen(generation)?;
@@ -112,9 +118,24 @@ impl Player {
     /// saved position, where `reopen` starts again.
     pub fn release(&mut self) -> Option<Duration> {
         let decoder = self.decoder.take()?;
-        self.resume_at = decoder.session.Position().ok();
+        self.resume_at = decoder.position();
         drop(decoder);
         self.resume_at.map(from_time_span)
+    }
+
+    /// Where a player that replaces this one should start.
+    pub fn position(&self) -> Option<TimeSpan> {
+        match &self.decoder {
+            Some(decoder) => decoder.position(),
+            None => self.resume_at,
+        }
+    }
+
+    /// Copies the current frame. Fails while no decoder shows one.
+    pub fn capture(&self) -> Result<Frame> {
+        let decoder = self.decoder.as_ref().ok_or(E_UNEXPECTED)?;
+        let sink = self.sink.lock().map_err(|_| E_UNEXPECTED)?;
+        sink.capture(&decoder.media)
     }
 
     /// Switches to another file. The current frame stays on screen until the
@@ -183,6 +204,9 @@ struct Decoder {
     opened_token: i64,
     seek_token: i64,
     enabled: Arc<AtomicBool>,
+    start: Option<TimeSpan>,
+    /// True until the seek to `start` completes.
+    held: Arc<AtomicBool>,
     sink: Arc<Mutex<FrameSink>>,
 }
 
@@ -202,6 +226,7 @@ impl Decoder {
         }
         let media = MediaPlayer::new()?;
         let session = media.PlaybackSession()?;
+        let held = Arc::new(AtomicBool::new(start.is_some()));
         // From here on, Drop removes the handlers and closes the player if a
         // later step fails.
         let mut decoder = Self {
@@ -212,9 +237,10 @@ impl Decoder {
             opened_token: 0,
             seek_token: 0,
             enabled: Arc::new(AtomicBool::new(true)),
+            start,
+            held: Arc::clone(&held),
             sink: Arc::clone(sink),
         };
-        let held = Arc::new(AtomicBool::new(start.is_some()));
         let media = &decoder.media;
         media.CommandManager()?.SetIsEnabled(false)?;
         media.SetIsMuted(true)?;
@@ -318,6 +344,15 @@ impl Decoder {
             media.Play()?;
         }
         Ok(decoder)
+    }
+
+    /// Before the seek completes, the session still reports the file start.
+    fn position(&self) -> Option<TimeSpan> {
+        if self.held.load(Ordering::Acquire) {
+            self.start
+        } else {
+            self.session.Position().ok()
+        }
     }
 
     fn set_paused(&self, paused: bool) -> Result<()> {
@@ -518,6 +553,68 @@ impl FrameSink {
                 }
             }
         }
+    }
+
+    /// Copies the frame to its own texture and reads that back. The swap chain
+    /// cannot be read: its contents are undefined after a flip-discard present.
+    fn capture(&self, media: &MediaPlayer) -> Result<Frame> {
+        let video = self.video.as_ref().filter(|video| video.shown);
+        let (width, height) = cover_fit(self.display, video.ok_or(E_UNEXPECTED)?.natural).buffer;
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: width,
+            Height: height,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+            ..Default::default()
+        };
+        unsafe {
+            let texture = self.texture(&desc)?;
+            let surface: IDirect3DSurface =
+                CreateDirect3D11SurfaceFromDXGISurface(&texture.cast::<IDXGISurface>()?)?.cast()?;
+            media.CopyFrameToVideoSurface(&surface)?;
+            let staging = self.texture(&D3D11_TEXTURE2D_DESC {
+                Usage: D3D11_USAGE_STAGING,
+                BindFlags: 0,
+                CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+                ..desc
+            })?;
+            let context = self.d3d.GetImmediateContext()?;
+            context.CopyResource(&staging, &texture);
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+            context.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&raw mut mapped))?;
+            let mut pixels = Vec::with_capacity(width as usize * height as usize * 3);
+            for y in 0..height as usize {
+                let row = std::slice::from_raw_parts(
+                    mapped.pData.cast::<u8>().add(y * mapped.RowPitch as usize),
+                    width as usize * 4,
+                );
+                pixels.extend(
+                    row.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .flat_map(|p| [p[0], p[1], p[2]]),
+                );
+            }
+            context.Unmap(&staging, 0);
+            Ok(Frame {
+                width,
+                height,
+                pixels,
+            })
+        }
+    }
+
+    unsafe fn texture(&self, desc: &D3D11_TEXTURE2D_DESC) -> Result<ID3D11Texture2D> {
+        let mut texture = None;
+        unsafe { self.d3d.CreateTexture2D(desc, None, Some(&mut texture)) }?;
+        texture.ok_or_else(|| E_UNEXPECTED.into())
     }
 
     /// Stops presenting and asks the app to reopen the player.
