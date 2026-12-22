@@ -234,14 +234,14 @@ impl View {
 
     fn status_text(&self) -> &'static str {
         match self.now.link {
-            Link::NotRunning => return "Lull is not running",
-            Link::TooOld => return "An older Lull is running. Exit it and start Lull again.",
+            Link::NotRunning => return "Sundown is not running",
+            Link::TooOld => return "An older Sundown is running. Exit it and start Sundown again.",
             Link::Ready => {}
         }
         let status = &self.now.status;
         match status.state {
             State::Playing => "Playing",
-            State::Failed => "Lull cannot play this video. Choose another one.",
+            State::Failed => "Sundown cannot play this video. Choose another one.",
             State::Idle if status.video.is_none() => "Choose a video, or drop one here",
             State::Idle => "Waiting for the desktop",
             State::Paused => match status.reason.as_str() {
@@ -291,7 +291,7 @@ impl View {
         let start = Button::new("start")
             .primary()
             .icon(IconName::Play)
-            .label("Start Lull")
+            .label("Start Sundown")
             .on_click(cx.listener(|this, _, _, cx| this.run(Command::Start, cx)));
 
         h_flex()
@@ -440,7 +440,7 @@ impl View {
             })
             .child(row(
                 "Play these videos in turn",
-                "Lull changes the wallpaper for you.",
+                "Sundown changes the wallpaper for you.",
                 h_flex()
                     .gap_2()
                     .items_center()
@@ -538,7 +538,7 @@ impl View {
 
         section("Pause".into(), cx)
             .child(hint(
-                "Lull always pauses when windows cover the desktop, and when the screen is \
+                "Sundown always pauses when windows cover the desktop, and when the screen is \
                  locked or off.",
                 cx,
             ))
@@ -553,7 +553,7 @@ impl View {
             ))
             .child(row(
                 "While I use these programs",
-                "Lull pauses when one of them is in front.",
+                "Sundown pauses when one of them is in front.",
                 Button::new("add-app")
                     .outline()
                     .small()
@@ -589,7 +589,7 @@ impl View {
         section("Windows".into(), cx)
             .child(row(
                 "Start with Windows",
-                "Lull starts when you sign in.",
+                "Sundown starts when you sign in.",
                 Switch::new("autostart")
                     .checked(self.now.autostart)
                     .accessibility_label("Start with Windows")
@@ -601,7 +601,7 @@ impl View {
             .child(row(
                 "Matching still wallpaper",
                 if self.now.status.can_capture {
-                    "Makes the current frame your Windows wallpaper, for when Lull is not running."
+                    "Makes the current frame your Windows wallpaper, for when Sundown is not running."
                 } else {
                     "Available while the video plays or has just paused."
                 },
@@ -643,7 +643,7 @@ impl Render for View {
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(TitleBar::new().child(div().text_sm().child("Lull")))
+            .child(TitleBar::new().child(div().text_sm().child("Sundown")))
             .child(
                 div()
                     .relative()

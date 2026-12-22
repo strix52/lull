@@ -80,6 +80,7 @@ pub enum Event {
     UseStill,
     RestoreWallpaper,
     TogglePause,
+    SetPaused(bool),
     ToggleSaverPause,
     MediaFailed(usize),
     DeviceLost(usize),
@@ -177,7 +178,7 @@ pub struct App {
     /// Playlist videos that failed since one was last chosen on purpose.
     playlist_failures: usize,
     foreground: ForegroundApp,
-    /// The last program in front other than the shell and Lull.
+    /// The last program in front other than the shell and Sundown.
     last_app: Option<String>,
     generation: usize,
     polling: bool,
@@ -369,7 +370,7 @@ impl App {
                 // Keep the current video, playing or not, and the saved config.
                 log!("Video not found, ignored: {}", path.display());
                 self.tray
-                    .balloon("Lull", &format!("Video not found: {}", path.display()));
+                    .balloon("Sundown", &format!("Video not found: {}", path.display()));
             }
             Event::Video(path)
                 if path
@@ -378,8 +379,8 @@ impl App {
             {
                 log!("GIF ignored: {}", path.display());
                 self.tray.balloon(
-                    "Lull",
-                    "Lull does not play GIF files. Convert it to MP4 first.",
+                    "Sundown",
+                    "Sundown does not play GIF files. Convert it to MP4 first.",
                 );
             }
             Event::Video(path) => {
@@ -389,6 +390,9 @@ impl App {
                 self.playlist_failures = 0;
                 self.unpause();
                 self.set_video(path);
+                // The video is saved when it opens, which can be much later
+                // while the desktop is covered. The rest is true now.
+                self.save();
             }
             Event::NextVideo => {
                 self.playlist_failures = 0;
@@ -396,14 +400,14 @@ impl App {
                     self.unpause();
                 } else {
                     self.tray
-                        .balloon("Lull", "The playlist folder has no other video.");
+                        .balloon("Sundown", "The playlist folder has no other video.");
                 }
             }
             Event::Playlist(Some(folder)) => {
                 let videos = playlist::videos(&folder);
                 if videos.is_empty() {
                     self.tray
-                        .balloon("Lull", &format!("No videos in {}", folder.display()));
+                        .balloon("Sundown", &format!("No videos in {}", folder.display()));
                 } else {
                     log!("Playlist: {} videos in {}", videos.len(), folder.display());
                     self.config.playlist = Some(folder);
@@ -443,6 +447,15 @@ impl App {
             Event::TogglePause => {
                 self.reasons ^= reason::MANUAL;
                 self.config.paused = self.manually_paused();
+                self.save();
+            }
+            Event::SetPaused(paused) => {
+                if paused {
+                    self.reasons |= reason::MANUAL;
+                    self.config.paused = true;
+                } else {
+                    self.unpause();
+                }
                 self.save();
             }
             Event::ToggleSaverPause => {
@@ -657,7 +670,7 @@ impl App {
             }
             Err(error) => {
                 log!("Still wallpaper failed: {error}");
-                self.tray.balloon("Lull", &error.message());
+                self.tray.balloon("Sundown", &error.message());
             }
         }
     }
@@ -678,7 +691,7 @@ impl App {
             }
             Err(error) => {
                 log!("Wallpaper restore failed: {error}");
-                self.tray.balloon("Lull", &error.message());
+                self.tray.balloon("Sundown", &error.message());
             }
         }
     }
@@ -751,7 +764,7 @@ impl App {
         self.active = None;
         self.resume_at = None;
         self.disarm_release();
-        self.tray.balloon("Lull", message);
+        self.tray.balloon("Sundown", message);
     }
 
     fn refresh_polled(&mut self) {
@@ -771,7 +784,7 @@ impl App {
         }
         match desktop::foreground_app(&mut self.foreground) {
             // The tray menu is ours: keep the state from before it opened.
-            Some("lull.exe") => {}
+            Some("sundown.exe") => {}
             Some(app) => {
                 self.reasons &= !reason::APP;
                 if self.config.pause_apps.iter().any(|name| name == app) {
@@ -856,7 +869,7 @@ impl App {
         }
         if status != self.status {
             log!("{status}");
-            self.tray.update(glyph, &format!("Lull\n{status}"));
+            self.tray.update(glyph, &format!("Sundown\n{status}"));
             self.status = status;
         }
     }

@@ -1,4 +1,4 @@
-//! The connection to `lull.exe`: what it reports, and the commands it takes.
+//! The connection to `sundown.exe`: what it reports, and the commands it takes.
 //! Every call here can block, so the window runs them in the background.
 
 use std::ffi::OsStr;
@@ -22,7 +22,7 @@ const TIMEOUT_MS: u32 = 5_000;
 pub enum Link {
     #[default]
     NotRunning,
-    /// Lull 0.2 or older: it takes no commands from this window.
+    /// Sundown 0.2 or older: it takes no commands from this window.
     TooOld,
     Ready,
 }
@@ -74,7 +74,7 @@ pub enum Command {
     Id(u32),
     /// A `WM_COPYDATA` kind from `protocol`, with its text.
     Text(usize, std::ffi::OsString),
-    /// Starts `lull.exe` from this program's folder.
+    /// Starts `sundown.exe` from this program's folder.
     Start,
 }
 
@@ -83,21 +83,21 @@ impl Command {
         Self::Text(kind, path.as_os_str().to_owned())
     }
 
-    /// Returns after Lull has handled the command.
+    /// Returns after Sundown has handled the command.
     pub fn run(self) -> Result<(), String> {
         if let Self::Start = self {
             return start();
         }
-        let hwnd = control_window().ok_or("Lull is not running.")?;
+        let hwnd = control_window().ok_or("Sundown is not running.")?;
         match self {
             Self::Id(id) => match send(hwnd, WM_COMMAND, id as usize, 0) {
                 Some(_) => Ok(()),
-                None => Err("Lull did not answer.".into()),
+                None => Err("Sundown did not answer.".into()),
             },
             Self::Text(kind, text) => match send_text(hwnd, kind, &text) {
                 Some(1) => Ok(()),
-                Some(_) => Err(format!("Lull cannot use {}.", text.to_string_lossy())),
-                None => Err("Lull did not answer.".into()),
+                Some(_) => Err(format!("Sundown cannot use {}.", text.to_string_lossy())),
+                None => Err("Sundown did not answer.".into()),
             },
             Self::Start => Ok(()),
         }
@@ -107,7 +107,7 @@ impl Command {
 fn start() -> Result<(), String> {
     let exe = std::env::current_exe()
         .map_err(|error| error.to_string())?
-        .with_file_name("lull.exe");
+        .with_file_name("sundown.exe");
     std::process::Command::new(&exe)
         .spawn()
         .map_err(|error| format!("Could not start {}: {error}", exe.display()))?;
@@ -118,7 +118,7 @@ fn start() -> Result<(), String> {
             return Ok(());
         }
     }
-    Err("Lull did not start.".into())
+    Err("Sundown did not start.".into())
 }
 
 fn control_window() -> Option<HWND> {

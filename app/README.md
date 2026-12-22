@@ -1,6 +1,6 @@
-# Lull tray app: build notes and test log
+# Sundown tray app: build notes and test log
 
-Status 2026-12-22: 0.3.0 is the current release. It adds the settings window ([../settings](../settings), [plan](../docs/plan-0.3.md)) and a short delay before a released decoder opens again. 0.2.0 added the reboot fix, the kept clip position, the playlist, app rules, the still wallpaper and coverage by tiled windows. 0.2.0 was never released on its own, so 0.3.0 contains both. For what was tested, and what was not, see [Tested](#tested).
+Status 2026-12-22: 0.4.0 is the current release. It renames the app from Lull to Sundown and adds the commands for scripts. 0.3.0 added the settings window ([../settings](../settings), [plan](../docs/plan-0.3.md)) and a short delay before a released decoder opens again. 0.2.0 added the reboot fix, the kept clip position, the playlist, app rules, the still wallpaper and coverage by tiled windows. 0.2.0 was never released on its own, so 0.3.0 contains both. For what was tested, and what was not, see [Tested](#tested).
 
 This is the minimal product built from the native prototype ([results](../docs/prototype-results.md)). It plays one video as the desktop wallpaper, behind the desktop icons. It uses one process, a tray icon, and no UI framework. The settings window is a separate program. The only dependencies are the `windows` and `windows-core` crates.
 
@@ -11,7 +11,7 @@ cd app
 cargo build --release
 ```
 
-The binary is `target\release\lull.exe`. On the owner's PC, follow the `rust-builds` skill: keep `target` warm, run one Cargo build at a time, and add `--locked -j 4`. Checks:
+The binary is `target\release\sundown.exe`. On the owner's PC, follow the `rust-builds` skill: keep `target` warm, run one Cargo build at a time, and add `--locked -j 4`. Checks:
 
 ```powershell
 cargo fmt --check
@@ -19,18 +19,26 @@ cargo clippy --release -- -D warnings
 cargo test
 ```
 
-First build on the owner's i5-12450H laptop: 60-95 s for `lull.exe`, and 12 min 16 s for `lull-settings.exe`, including the GPUI dependencies.
+First build on the owner's i5-12450H laptop: 60-95 s for `sundown.exe`, and 12 min 16 s for `sundown-settings.exe`, including the GPUI dependencies.
 
 ## Run
 
 ```powershell
-lull.exe                     # start with the saved video, or idle
-lull.exe D:\videos\loop.mp4  # start with this video; save it once it opens
-lull.exe --media-engine      # use the Media Engine renderer this run
-lull.exe --stop              # exit the running instance
+sundown.exe                     # start with the saved video, or idle
+sundown.exe D:\videos\loop.mp4  # start with this video; save it once it opens
+sundown.exe --media-engine      # use the Media Engine renderer this run
+sundown.exe --folder D:\videos    # play the videos of a folder in turn
+sundown.exe --next               # next video of the folder
+sundown.exe --every 60           # change every 10, 30, 60 or 1440 minutes; 0 = never
+sundown.exe --pause              # pause until --resume
+sundown.exe --resume
+sundown.exe --status | Out-Host  # state, pause reason, video, folder and timer
+sundown.exe --stop              # exit the running instance
 ```
 
-Only one instance runs. A second launch with a video path sends the path to the running instance, which then plays it. If the file does not exist, the running instance shows a balloon and keeps its current video, and the second launch exits with code 1. A second launch with no path opens the settings window if `lull-settings.exe` is next to `lull.exe`. A first start with no saved video opens it too. `--stop` closes the running instance and waits up to 10 s for it to exit. It exits with code 1 when no instance runs.
+Scripts and agents should use these commands instead of the window. They control the running instance and need one: without it they exit with code 1. Exit codes: 0 done, 1 failed or not running, 2 wrong usage. Errors go to stderr. `--status` prints `state`, `reason`, `video`, `folder` and `every` as `key=value` lines. `state=paused` with `reason=covered` is normal while windows hide the desktop. PowerShell does not wait for `sundown.exe`, because it is a windowed program: pipe it (`| Out-Host`) to get the text and `$LASTEXITCODE`.
+
+Only one instance runs. A second launch with a video path sends the path to the running instance, which then plays it. If the file does not exist, the running instance shows a balloon and keeps its current video, and the second launch exits with code 1. A second launch with no path opens the settings window if `sundown-settings.exe` is next to `sundown.exe`. A first start with no saved video opens it too. `--stop` closes the running instance and waits up to 10 s for it to exit. It exits with code 1 when no instance runs.
 
 The renderer flags apply only when the app starts. A running instance ignores them.
 
@@ -38,18 +46,18 @@ The renderer flags apply only when the app starts. A running instance ignores th
 
 - Left-click: pause or resume. With no video, or after a failure, left-click opens the file chooser.
 - While the menu or the file chooser is open, more tray clicks are ignored. An exit request (`--stop`) that arrives then waits until the menu or chooser closes.
-- Right-click menu: **Open Lull** (only with `lull-settings.exe` next to the app), **Choose video…**, **Pause** / **Resume**, **Playlist**, **Pause while using**, **Use this frame as Windows wallpaper**, **Restore my wallpaper** (only while there is one to restore), **Pause on Energy Saver**, **Start with Windows**, **Exit**.
-- The menu commands also arrive as `WM_COMMAND` on the `LullControl` window. The live tests post them there. The ids are the `ID_*` constants in `src/protocol.rs`. The settings window uses the same way.
-- Icon colors: blue = playing, amber = paused, gray = idle (no video or failed).
+- Right-click menu: **Open Sundown** (only with `sundown-settings.exe` next to the app), **Choose video…**, **Pause** / **Resume**, **Playlist**, **Pause while using**, **Use this frame as Windows wallpaper**, **Restore my wallpaper** (only while there is one to restore), **Pause on Energy Saver**, **Start with Windows**, **Exit**.
+- The menu commands also arrive as `WM_COMMAND` on the `SundownControl` window. The live tests post them there. The ids are the `ID_*` constants in `src/protocol.rs`. The settings window uses the same way.
+- Icon colors: orange = playing, blue = paused, gray = idle (no video or failed).
 - The tooltip shows the state and one pause reason, for example `Paused (covered)`.
 
 **Pause on Energy Saver** is off by default. When it is off, Energy Saver and Battery Saver do not pause playback. The app still tracks both saver states, so turning the option on pauses at once if a saver is on. The choice is saved as `pause_on_energy_saver`.
 
-**Start with Windows** writes the value `Lull` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Clearing the checkbox deletes the value.
+**Start with Windows** writes the value `Sundown` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Clearing the checkbox deletes the value.
 
 ## Config
 
-The app keeps its settings in `%APPDATA%\Lull\config.ini`. It writes the file when you change a setting from the menu and when a new video opens. A new video is saved only after the player opens it, so a missing or broken path is never saved. A hand-written parser reads it. It ignores unknown keys and lines that start with `#`, `;` or `[`.
+The app keeps its settings in `%APPDATA%\Sundown\config.ini`. It writes the file when you change a setting from the menu and when a new video opens. A new video is saved only after the player opens it, so a missing or broken path is never saved. While windows cover the desktop, nothing opens: a video chosen then is saved when the desktop shows again, and is lost if Sundown stops before that. A hand-written parser reads it. It ignores unknown keys and lines that start with `#`, `;` or `[`.
 
 | Key | Values | Default |
 | --- | --- | --- |
@@ -62,7 +70,7 @@ The app keeps its settings in `%APPDATA%\Lull\config.ini`. It writes the file wh
 | `playlist_minutes` | Minutes between videos; `0` = only by hand | `30` |
 | `original_wallpaper`, `original_position` | Written by **Use this frame as Windows wallpaper**, for the restore | none, `4` (fill) |
 
-The log is `%APPDATA%\Lull\wallpaper.log`. The app clears it at each start. It also goes to stderr.
+The log is `%APPDATA%\Sundown\wallpaper.log`. The app clears it at each start. It also goes to stderr.
 
 ## Behavior
 
@@ -74,7 +82,7 @@ The log is `%APPDATA%\Lull\wallpaper.log`. The app clears it at each start. It a
 - **New video.** With the frame-server renderer, the current frame stays on screen until the new video presents its first frame. The wallpaper window is kept.
 - **Full teardown.** The window is cleared (stock wallpaper) only on Exit, failure, a lost graphics device, Explorer restart, a desktop host change, and a display change. The next open continues at the saved position. A new video, and an open after a failure, start at 0.
 - **Playlist.** The folder is read again at each change. The videos play in name order. A timed change happens only during playback, and it does not clear a manual pause. **Next video** and a new choice do. A file that fails is skipped; when every file fails in a row, the app shows the failure. A video from another folder turns the playlist off.
-- **Still wallpaper.** The frame is copied to its own texture, because a flip-discard swap chain cannot be read back. It is saved as `%APPDATA%\Lull\still-<ms>.png` and set through `IDesktopWallpaper`. The command is gray while the decoder is released. **Restore my wallpaper** does nothing to a wallpaper you chose yourself since then.
+- **Still wallpaper.** The frame is copied to its own texture, because a flip-discard swap chain cannot be read back. It is saved as `%APPDATA%\Sundown\still-<ms>.png` and set through `IDesktopWallpaper`. The command is gray while the decoder is released. **Restore my wallpaper** does nothing to a wallpaper you chose yourself since then.
 - **GIF.** The app refuses `.gif` with a balloon. `MediaPlayer` fails to open them.
 - **Media Engine renderer.** It keeps the old behavior: release closes it and clears the window, and a new video also clears the window first.
 - **Explorer restart.** On `TaskbarCreated`, the app adds the tray icon again and attaches a new wallpaper window.
@@ -105,6 +113,21 @@ The log is `%APPDATA%\Lull\wallpaper.log`. The app clears it at each start. It a
 
 ## Tested
 
+### 0.4.0, 2026-12-22
+
+Same PC and display. `cargo fmt --check` and clippy are clean in both crates, and all 21 unit tests of `app` pass. The commands ran against the installed release build while windows covered the desktop.
+
+| Check | Result |
+| --- | --- |
+| `install.ps1` over a running Lull 0.3.0 | Lull stopped. Its folder, Start menu shortcut and Run value were removed. Sundown started with the same settings and kept the sign-in choice. `%APPDATA%\Lull` stayed. |
+| `--folder`, `--next`, `--every 10`, a video path | Exit code 0. `--status` showed the change. |
+| `--pause`, `--resume` | `reason=manual`, then `reason=covered`. |
+| `--every 7`, `--bogus` | Exit code 2, with the usage text. |
+| A folder or video that does not exist | Exit code 1. The current video stayed. |
+| `--stop`, then `--status` | Exit code 0, then 1. |
+
+Not tested: a real sign-in with the new Run value, an Explorer restart, a timed playlist change.
+
 ### 0.3.0, 2026-12-22
 
 One 1920x1080 display at 125%, with komorebi. `cargo fmt --check` and clippy are clean in both crates. All 19 unit tests of `app` pass. The settings window has no unit tests; most of its controls were operated through the GPUI Kit driver in a dev build.
@@ -118,7 +141,7 @@ One 1920x1080 display at 125%, with komorebi. `cargo fmt --check` and clippy are
 | Small window | A scrollbar shows that there is more below. |
 | Playlist interval | "Every hour" saved `playlist_minutes=60`. |
 | App rule, add and remove | `pause_apps` changed in `config.ini` both times. |
-| Lull not running | The window says so and shows a Start button. The button was not pressed. |
+| Sundown not running | The window says so and shows a Start button. The button was not pressed. |
 | 1, 2, 3 and 4 tiled windows | All paused playback. |
 | Drag a video onto the window | It plays (tested by hand by the owner). |
 | Drag a folder onto the window | The playlist starts (tested by hand by the owner). |
@@ -132,14 +155,14 @@ One 1920x1080 display at 125%, on an empty komorebi workspace, about 1.5 minutes
 | Check | Result |
 | --- | --- |
 | Before: 0.1.1, running since a reboot | `Progman` had no `WorkerW` child. This is the state in which Explorer paints over the video. |
-| 0.2.0 attached | `WorkerW` sits below `LullDesktopHost`. Two screenshots 1 s apart show the clip moving. |
+| 0.2.0 attached | `WorkerW` sits below `SundownDesktopHost`. Two screenshots 1 s apart show the clip moving. |
 | Two `WM_DISPLAYCHANGE` messages in a row | The clip continued at 1.68 s of a 5.33 s loop, not at 0. |
 | Use this frame, then restore | A 1920x1080 PNG that matches the screen. The original wallpaper and its position came back. |
 | Next video, with a broken file next in the list | Skipped; the next good file played 1.8 s after the click. |
 | App rule for a program in front that covers little | `Paused (app rule)`, and playback again when it closed. |
 | `.gif` | Without the check, `MediaPlayer` failed to open it. With it, the app refused it and kept its video. |
 | Exit from the menu | The stock wallpaper came back. |
-| Real reboot, started from the Run key | The clip plays on screen (confirmed by the owner). `WorkerW` sits below `LullDesktopHost`. |
+| Real reboot, started from the Run key | The clip plays on screen (confirmed by the owner). `WorkerW` sits below `SundownDesktopHost`. |
 
 Not tested: an Explorer restart with 0.2.0, a timed playlist change, the new menus and folder chooser on screen.
 

@@ -1,6 +1,6 @@
 #![windows_subsystem = "windows"]
 
-//! Lull: a resident tray app that plays a looping video under the
+//! Sundown: a resident tray app that plays a looping video under the
 //! desktop icons and steps aside whenever nobody can see it.
 
 mod app;
@@ -52,7 +52,7 @@ pub const WM_APP_MEDIA_FAILED: u32 = WM_APP + 2;
 const WM_APP_DRAIN: u32 = WM_APP + 3;
 pub const WM_APP_DEVICE_LOST: u32 = WM_APP + 4;
 
-const INSTANCE_MUTEX: PCWSTR = w!("Local\\Lull.Instance");
+const INSTANCE_MUTEX: PCWSTR = w!("Local\\Sundown.Instance");
 
 // Commands that only the tray menu uses. The rest are in `protocol`.
 const ID_CHOOSE: u32 = 1;
@@ -63,7 +63,20 @@ const ID_SETTINGS: u32 = 12;
 const ID_APPS: u32 = 200;
 const MAX_APPS: usize = 50;
 
-const USAGE: &str = "Usage: lull [--media-engine | --frame-server] [video] | --stop";
+const USAGE: &str = "\
+Usage: sundown [--media-engine | --frame-server] [video]
+       sundown <command>
+
+Commands for the running copy:
+  --status         print the state, video, folder and timer
+  --folder <path>  play the videos of a folder in turn
+  --next           play the next video of the folder
+  --every <min>    change video every 10, 30, 60 or 1440 minutes; 0 = never
+  --pause          pause until --resume
+  --resume         undo --pause
+  --stop           exit
+
+Exit codes: 0 done, 1 failed or not running, 2 wrong usage.";
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -99,15 +112,49 @@ enum Command {
         video: Option<PathBuf>,
         renderer: Option<Renderer>,
     },
+    Control(Control),
     Stop,
     Help,
 }
 
-fn parse_args() -> std::result::Result<Command, String> {
-    let (mut video, mut renderer, mut stop) = (None, None, false);
-    for arg in std::env::args_os().skip(1) {
+/// What a script can ask of the running instance.
+#[derive(Debug, PartialEq, Eq)]
+enum Control {
+    Status,
+    Folder(PathBuf),
+    Next,
+    /// A `WM_COMMAND` id of one entry of `INTERVALS`.
+    Every(u32),
+    Pause,
+    Resume,
+}
+
+fn parse_args(mut args: impl Iterator<Item = OsString>) -> std::result::Result<Command, String> {
+    let (mut video, mut renderer, mut only) = (None, None, None);
+    let mut count = 0;
+    while let Some(arg) = args.next() {
+        count += 1;
         match arg.to_str() {
-            Some("--stop") => stop = true,
+            Some("--stop") => only = Some(Command::Stop),
+            Some("--status") => only = Some(Command::Control(Control::Status)),
+            Some("--next") => only = Some(Command::Control(Control::Next)),
+            Some("--pause") => only = Some(Command::Control(Control::Pause)),
+            Some("--resume") => only = Some(Command::Control(Control::Resume)),
+            Some("--folder") => {
+                let folder = args.next().ok_or("--folder needs a path")?;
+                let folder = std::path::absolute(folder).map_err(|e| e.to_string())?;
+                only = Some(Command::Control(Control::Folder(folder)));
+            }
+            Some("--every") => {
+                let minutes = args.next().and_then(|text| text.to_str()?.parse().ok());
+                let index = INTERVALS
+                    .iter()
+                    .position(|(each, _)| Some(*each) == minutes)
+                    .ok_or("--every needs 10, 30, 60, 1440 or 0")?;
+                only = Some(Command::Control(Control::Every(
+                    ID_INTERVALS + index as u32,
+                )));
+            }
             Some("--media-engine") => renderer = Some(Renderer::MediaEngine),
             Some("--frame-server") => renderer = Some(Renderer::FrameServer),
             Some("--help" | "-h" | "/?") => return Ok(Command::Help),
@@ -119,11 +166,11 @@ fn parse_args() -> std::result::Result<Command, String> {
             }
         }
     }
-    Ok(if stop {
-        Command::Stop
-    } else {
-        Command::Run { video, renderer }
-    })
+    match only {
+        Some(_) if count > 1 => Err("Give one command at a time".into()),
+        Some(command) => Ok(command),
+        None => Ok(Command::Run { video, renderer }),
+    }
 }
 
 struct Handle(HANDLE);
@@ -150,14 +197,14 @@ impl Drop for Apartment {
 }
 
 fn main() -> ExitCode {
-    let command = match parse_args() {
+    let command = match parse_args(std::env::args_os().skip(1)) {
         Ok(Command::Help) => {
-            eprintln!("{USAGE}");
+            println!("{USAGE}");
             return ExitCode::SUCCESS;
         }
         Ok(command) => command,
         Err(message) => {
-            eprintln!("lull: {message}\n{USAGE}");
+            eprintln!("sundown: {message}\n{USAGE}");
             return ExitCode::from(2);
         }
     };
@@ -166,7 +213,7 @@ fn main() -> ExitCode {
     let _mutex = match mutex {
         Ok(handle) => Handle(handle),
         Err(error) => {
-            eprintln!("lull: {error}");
+            eprintln!("sundown: {error}");
             return ExitCode::FAILURE;
         }
     };
@@ -182,10 +229,85 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("lull is not running");
+            eprintln!("sundown is not running");
             ExitCode::from(1)
         }
     }
+}
+
+/// Sends one message and waits for the running instance to handle it.
+fn ask(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> usize {
+    let mut reply = 0;
+    unsafe {
+        SendMessageTimeoutW(
+            hwnd,
+            message,
+            WPARAM(wparam),
+            LPARAM(lparam),
+            SMTO_ABORTIFHUNG,
+            5_000,
+            Some(&raw mut reply),
+        )
+    };
+    reply
+}
+
+fn ask_with_path(hwnd: HWND, kind: usize, path: &Path) -> bool {
+    let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    let data = COPYDATASTRUCT {
+        dwData: kind,
+        cbData: (wide.len() * 2) as u32,
+        lpData: wide.as_ptr() as *mut _,
+    };
+    ask(hwnd, WM_COPYDATA, 0, &raw const data as isize) == 1
+}
+
+fn control(hwnd: HWND, control: Control) -> std::result::Result<(), String> {
+    let id = match control {
+        Control::Status => {
+            print!("{}", status_text(hwnd)?);
+            return Ok(());
+        }
+        Control::Folder(folder) => {
+            if playlist::videos(&folder).is_empty() {
+                return Err(format!("no videos in {}", folder.display()));
+            }
+            return ask_with_path(hwnd, COPY_PLAYLIST, &folder)
+                .then_some(())
+                .ok_or_else(|| "the running instance did not accept the folder".into());
+        }
+        Control::Next => {
+            let folder = Config::load().playlist.ok_or("no folder is set")?;
+            if playlist::videos(&folder).len() < 2 {
+                return Err(format!("no other video in {}", folder.display()));
+            }
+            ID_NEXT
+        }
+        Control::Every(id) => id,
+        Control::Pause => ID_PAUSE_ON,
+        Control::Resume => ID_RESUME,
+    };
+    // 0 also means that its menu or file dialog is open.
+    (ask(hwnd, WM_COMMAND, id as usize, 0) == 1)
+        .then_some(())
+        .ok_or_else(|| "the running instance is busy; close its menu and try again".into())
+}
+
+fn status_text(hwnd: HWND) -> std::result::Result<String, String> {
+    let mut title = vec![0u16; 64 * 1024];
+    let length = unsafe { GetWindowTextW(hwnd, &mut title) } as usize;
+    let status = Status::decode(&String::from_utf16_lossy(&title[..length]))
+        .ok_or("the running instance is another version")?;
+    let config = Config::load();
+    let path = |path: Option<PathBuf>| path.map(|p| p.display().to_string()).unwrap_or_default();
+    Ok(format!(
+        "state={}\nreason={}\nvideo={}\nfolder={}\nevery={}\n",
+        status.state.name(),
+        status.reason,
+        path(status.video),
+        path(config.playlist),
+        config.playlist_minutes,
+    ))
 }
 
 /// Hands a command to the running instance.
@@ -200,7 +322,7 @@ fn forward(command: Command) -> ExitCode {
         std::thread::sleep(Duration::from_millis(100));
     }
     let Some(hwnd) = target else {
-        eprintln!("lull: the running instance has no window");
+        eprintln!("sundown: the running instance has no window");
         return ExitCode::FAILURE;
     };
     match command {
@@ -211,13 +333,13 @@ fn forward(command: Command) -> ExitCode {
                 .ok()
                 .map(Handle);
             if PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)).is_err() {
-                eprintln!("lull: could not reach the running instance");
+                eprintln!("sundown: could not reach the running instance");
                 return ExitCode::FAILURE;
             }
             if let Some(process) = process
                 && WaitForSingleObject(process.0, 10_000) != WAIT_OBJECT_0
             {
-                eprintln!("lull: the running instance did not exit in 10 s");
+                eprintln!("sundown: the running instance did not exit in 10 s");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
@@ -225,32 +347,21 @@ fn forward(command: Command) -> ExitCode {
         Command::Run {
             video: Some(path), ..
         } => {
-            let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
-            let data = COPYDATASTRUCT {
-                dwData: COPY_VIDEO,
-                cbData: (wide.len() * 2) as u32,
-                lpData: wide.as_ptr() as *mut _,
-            };
-            let mut reply = 0;
-            unsafe {
-                SendMessageTimeoutW(
-                    hwnd,
-                    WM_COPYDATA,
-                    WPARAM(0),
-                    LPARAM(&data as *const _ as isize),
-                    SMTO_ABORTIFHUNG,
-                    5_000,
-                    Some(&raw mut reply),
-                )
-            };
-            if reply == 1 {
+            if ask_with_path(hwnd, COPY_VIDEO, &path) {
                 ExitCode::SUCCESS
             } else {
-                eprintln!("lull: the running instance did not accept the video");
+                eprintln!("sundown: the running instance did not accept the video");
                 ExitCode::FAILURE
             }
         }
-        // The Start menu shortcut of a running Lull opens its window.
+        Command::Control(command) => match control(hwnd, command) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(message) => {
+                eprintln!("sundown: {message}");
+                ExitCode::FAILURE
+            }
+        },
+        // The Start menu shortcut of a running Sundown opens its window.
         Command::Run { video: None, .. } | Command::Help => {
             open_settings();
             ExitCode::SUCCESS
@@ -263,6 +374,9 @@ fn run(video: Option<PathBuf>, renderer: Option<Renderer>) -> Result<()> {
     if let Some(dir) = config::dir() {
         let _ = std::fs::create_dir_all(&dir);
         log::init(&dir.join("wallpaper.log"));
+        if config::import_old() {
+            log!("Imported the settings of Lull");
+        }
     }
     let _apartment = Apartment::enter()?;
     let config = Config::load();
@@ -285,7 +399,7 @@ fn run(video: Option<PathBuf>, renderer: Option<Renderer>) -> Result<()> {
         CreateWindowExW(
             WS_EX_TOOLWINDOW,
             CONTROL_CLASS,
-            w!("Lull"),
+            w!("Sundown"),
             WS_POPUP,
             0,
             0,
@@ -386,7 +500,7 @@ fn settings_exe() -> Option<PathBuf> {
 /// Starts the settings window. A second copy only brings the first forward.
 fn open_settings() {
     let Some(exe) = settings_exe() else {
-        eprintln!("lull is already running");
+        eprintln!("sundown is already running");
         return;
     };
     if let Err(error) = std::process::Command::new(exe).spawn() {
@@ -489,7 +603,7 @@ fn build_menu(app: &App) -> Result<Menu> {
         "Pause"
     };
     if settings_exe().is_some() {
-        menu.item(ID_SETTINGS, "Open Lull", MF_DEFAULT);
+        menu.item(ID_SETTINGS, "Open Sundown", MF_DEFAULT);
         menu.separator();
     }
     menu.item(ID_CHOOSE, "Choose video…", MF_ENABLED);
@@ -550,6 +664,8 @@ fn run_command(hwnd: HWND, command: u32) {
         ID_SETTINGS => open_settings(),
         ID_CHOOSE => choose_video(hwnd),
         ID_PAUSE => dispatch(hwnd, Event::TogglePause),
+        ID_PAUSE_ON => dispatch(hwnd, Event::SetPaused(true)),
+        ID_RESUME => dispatch(hwnd, Event::SetPaused(false)),
         ID_SAVER => dispatch(hwnd, Event::ToggleSaverPause),
         ID_AUTOSTART => app::toggle_autostart(),
         ID_NEXT => dispatch(hwnd, Event::NextVideo),
@@ -697,10 +813,11 @@ unsafe extern "system" fn window_proc(
             LRESULT(0)
         }
         WM_COMMAND => {
-            if let Some(_modal) = Modal::enter(hwnd) {
+            let modal = Modal::enter(hwnd);
+            if modal.is_some() {
                 run_command(hwnd, wparam.0 as u32 & 0xffff);
             }
-            LRESULT(0)
+            LRESULT(isize::from(modal.is_some()))
         }
         WM_APP_MEDIA_FAILED => {
             dispatch(hwnd, Event::MediaFailed(wparam.0));
@@ -777,5 +894,50 @@ unsafe extern "system" fn window_proc(
             LRESULT(0)
         }
         _ => unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> std::result::Result<Command, String> {
+        parse_args(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn reads_commands() {
+        let control = |args: &[&str]| match parse(args) {
+            Ok(Command::Control(control)) => Some(control),
+            _ => None,
+        };
+        assert_eq!(control(&["--next"]), Some(Control::Next));
+        assert_eq!(
+            control(&["--folder", r"D:\My Videos"]),
+            Some(Control::Folder(PathBuf::from(r"D:\My Videos")))
+        );
+        assert_eq!(
+            control(&["--every", "60"]),
+            Some(Control::Every(ID_INTERVALS + 2))
+        );
+        assert!(matches!(parse(&["--stop"]), Ok(Command::Stop)));
+        assert!(matches!(
+            parse(&[r"D:\a.mp4"]),
+            Ok(Command::Run { video: Some(_), .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_wrong_usage() {
+        for args in [
+            &["--folder"][..],
+            &["--every"],
+            &["--every", "7"],
+            &["--pause", "--next"],
+            &["--next", r"D:\a.mp4"],
+            &["--unknown"],
+        ] {
+            assert!(parse(args).is_err(), "{args:?}");
+        }
     }
 }

@@ -1,47 +1,48 @@
-"""Draws assets/lull.ico (and lull.png for the README). Run: python make_icon.py"""
+"""Draws assets/sundown.ico, and sundown.png for the README. Run: python make_icon.py
+
+The colors come from docs/images/banner.jpg.
+"""
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
-S = 1024  # draw large, then downsample
 here = Path(__file__).parent
+SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 
-def lerp(a, b, t):
-    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+SKY = (64, 81, 107)
+BAND = (201, 113, 99)
+SUN = (252, 231, 168)
+GLINT = (232, 162, 110)
+SEA = (40, 49, 66)
 
-# Dusk gradient, top to bottom.
-top, bottom = (28, 30, 74), (74, 120, 190)
-grad = Image.new("RGB", (S, S))
-gd = ImageDraw.Draw(grad)
-for y in range(S):
-    gd.line([(0, y), (S, y)], fill=lerp(top, bottom, y / (S - 1)))
 
-# Rounded-square mask.
-mask = Image.new("L", (S, S), 0)
-ImageDraw.Draw(mask).rounded_rectangle([40, 40, S - 40, S - 40], radius=220, fill=255)
+def draw(size):
+    """One size, with its edges on whole pixels so that small icons stay sharp."""
+    k = 8  # draw large, then downsample
+    n = size * k
+    px = lambda part: round(size * part) * k
 
-art = grad.copy()
-d = ImageDraw.Draw(art)
+    art = Image.new("RGB", (n, n), SKY)
+    d = ImageDraw.Draw(art)
+    horizon = px(0.59)
+    d.rectangle([0, px(0.42), n, horizon], fill=BAND)
+    r = px(0.31)
+    d.ellipse([n // 2 - r, horizon - r, n // 2 + r, horizon + r], fill=SUN)
+    d.rectangle([0, horizon, n, n], fill=SEA)
 
-# Crescent moon: a disc minus an offset disc, with a soft glow.
-moon = Image.new("L", (S, S), 0)
-md = ImageDraw.Draw(moon)
-cx, cy, r = 600, 400, 230
-md.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
-md.ellipse([cx - r + 130, cy - r - 70, cx + r + 130, cy + r - 70], fill=0)
-glow = moon.filter(ImageFilter.GaussianBlur(40))
-art.paste((150, 170, 235), (0, 0), glow.point(lambda v: v * 0.6))
-art.paste((246, 236, 205), (0, 0), moon)
+    # The reflection: two bars, or one where two would blur together.
+    bars = [(0.66, 0.25, GLINT), (0.78, 0.155, BAND)] if size >= 24 else [(0.70, 0.25, GLINT)]
+    height = max(k, px(0.06))
+    for top, half, color in bars:
+        y, w = px(top), px(half)
+        d.rounded_rectangle([n // 2 - w, y, n // 2 + w - 1, y + height - 1], radius=height // 2, fill=color)
 
-# Two calm water lines.
-for y, w, a in [(760, 30, 230), (850, 22, 150)]:
-    line = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(line).rounded_rectangle([210, y - w // 2, S - 210, y + w // 2], radius=w // 2, fill=a)
-    art.paste((235, 240, 255), (0, 0), line)
+    mask = Image.new("L", (n, n), 0)
+    edge = px(0.03)
+    ImageDraw.Draw(mask).rounded_rectangle([edge, edge, n - edge - 1, n - edge - 1], radius=int(n * 0.22), fill=255)
+    art.putalpha(mask)
+    return art.resize((size, size), Image.LANCZOS)
 
-icon = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-icon.paste(art, (0, 0), mask)
 
-big = icon.resize((256, 256), Image.LANCZOS)
-big.save(here / "lull.png")
-big.save(here / "lull.ico", sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (128, 128), (256, 256)])
-print("ok")
+icons = [draw(size) for size in SIZES]
+icons[-1].save(here / "sundown.png")
+icons[-1].save(here / "sundown.ico", sizes=[(s, s) for s in SIZES], append_images=icons[:-1])

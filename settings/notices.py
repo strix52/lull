@@ -1,4 +1,4 @@
-"""Writes ../THIRD-PARTY-NOTICES.md for the crates linked into lull-settings.exe.
+"""Writes ../THIRD-PARTY-NOTICES.md for the crates linked into sundown-settings.exe.
 Run after a dependency change:  python notices.py"""
 import collections, json, pathlib, re, subprocess
 
@@ -10,7 +10,7 @@ linked = {
 }
 packages = [
     p for p in json.loads(run("cargo", "metadata", "--locked", "--format-version", "1"))["packages"]
-    if (p["name"], "v" + p["version"]) in linked and p["name"] != "lull-settings"
+    if (p["name"], "v" + p["version"]) in linked and p["name"] != "sundown-settings"
 ]
 texts = collections.OrderedDict()
 rows = []
@@ -30,8 +30,8 @@ for p in sorted(packages, key=lambda p: p["name"]):
                 texts.setdefault(key, (text, []))[1].append(name)
 out = [
     "# Third-party notices", "",
-    "`lull-settings.exe` contains the open-source libraries below. `lull.exe` contains only `windows` and "
-    "`windows-core` (MIT OR Apache-2.0). Where a library offers a choice of licenses that includes MIT, Lull uses it under MIT.",
+    "`sundown-settings.exe` contains the open-source libraries below. `sundown.exe` contains only `windows` and "
+    "`windows-core` (MIT OR Apache-2.0). Where a library offers a choice of licenses that includes MIT, Sundown uses it under MIT.",
     "", "The icons are from [Lucide](https://lucide.dev) (ISC), partly derived from Feather (MIT). "
     "`settings/notices.py` writes this file.", "",
     "| Library | License | Source |", "| --- | --- | --- |", *rows, "", "## License texts", "",

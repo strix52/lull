@@ -1,6 +1,6 @@
 # Third-party notices
 
-`lull-settings.exe` contains the open-source libraries below. `lull.exe` contains only `windows` and `windows-core` (MIT OR Apache-2.0). Where a library offers a choice of licenses that includes MIT, Lull uses it under MIT.
+`sundown-settings.exe` contains the open-source libraries below. `sundown.exe` contains only `windows` and `windows-core` (MIT OR Apache-2.0). Where a library offers a choice of licenses that includes MIT, Sundown uses it under MIT.
 
 The icons are from [Lucide](https://lucide.dev) (ISC), partly derived from Feather (MIT). `settings/notices.py` writes this file.
 

@@ -1,16 +1,16 @@
-//! What `lull.exe` and `lull-settings.exe` say to each other. Both compile
+//! What `sundown.exe` and `sundown-settings.exe` say to each other. Both compile
 //! this file.
 //!
 //! Commands go to the hidden control window as `WM_COMMAND` ids, or as
 //! `WM_COPYDATA` when they carry text. The status comes back as that window's
-//! title, which any process of this user can read without waking Lull.
+//! title, which any process of this user can read without waking Sundown.
 
 use std::path::PathBuf;
 
 use windows::core::{PCWSTR, w};
 
-pub const CONTROL_CLASS: PCWSTR = w!("LullControl");
-pub const SETTINGS_EXE: &str = "lull-settings.exe";
+pub const CONTROL_CLASS: PCWSTR = w!("SundownControl");
+pub const SETTINGS_EXE: &str = "sundown-settings.exe";
 
 /// `WM_COPYDATA` kinds. The data is UTF-16 text without a terminator.
 pub const COPY_VIDEO: usize = 0x4c57_0001;
@@ -27,6 +27,11 @@ pub const ID_NEXT: u32 = 6;
 pub const ID_PLAYLIST_OFF: u32 = 8;
 pub const ID_STILL: u32 = 9;
 pub const ID_RESTORE: u32 = 10;
+/// Unlike `ID_PAUSE`, these do not depend on the current state.
+#[allow(dead_code, reason = "used by sundown.exe")]
+pub const ID_PAUSE_ON: u32 = 13;
+#[allow(dead_code, reason = "used by sundown.exe")]
+pub const ID_RESUME: u32 = 14;
 /// One id per entry of `INTERVALS`.
 pub const ID_INTERVALS: u32 = 100;
 
@@ -48,6 +53,17 @@ pub enum State {
     Idle,
 }
 
+impl State {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Playing => "playing",
+            Self::Paused => "paused",
+            Self::Failed => "failed",
+            Self::Idle => "idle",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Status {
     pub state: State,
@@ -65,12 +81,7 @@ pub struct Status {
 impl Status {
     /// One line per field. Windows paths and exe names cannot hold newlines.
     pub fn encode(&self) -> String {
-        let state = match self.state {
-            State::Playing => "playing",
-            State::Paused => "paused",
-            State::Failed => "failed",
-            State::Idle => "idle",
-        };
+        let state = self.state.name();
         let video = self.video.as_deref().map(|path| path.to_string_lossy());
         format!(
             "{state}\n{}\n{}\n{}\n{}",
@@ -82,8 +93,7 @@ impl Status {
     }
 
     /// `None` for text this version does not know, such as the fixed title of
-    /// Lull 0.2 and older.
-    #[cfg_attr(not(test), allow(dead_code, reason = "used by lull-settings"))]
+    /// Sundown 0.2 and older.
     pub fn decode(text: &str) -> Option<Self> {
         let mut lines = text.split('\n');
         let mut line = || lines.next();
@@ -120,7 +130,7 @@ mod tests {
         for status in [full, Status::default()] {
             assert_eq!(Status::decode(&status.encode()), Some(status));
         }
-        assert_eq!(Status::decode("Lull"), None);
+        assert_eq!(Status::decode("Sundown"), None);
         assert_eq!(Status::decode("playing\n"), None);
     }
 }

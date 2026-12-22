@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
 
-//! The window of Lull. It holds no settings of its own: it shows what
-//! `lull.exe` reports and sends it commands. Closing it frees all its memory.
+//! The window of Sundown. It holds no settings of its own: it shows what
+//! `sundown.exe` reports and sends it commands. Closing it frees all its memory.
 
 #[path = "../../app/src/config.rs"]
 #[allow(dead_code)]
@@ -32,11 +32,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
-const TITLE: &str = "Lull settings";
+const TITLE: &str = "Sundown settings";
 
 fn main() {
     // The handle stays open until the process ends.
-    let mutex = unsafe { CreateMutexW(None, false, w!("Local\\Lull.Settings")) };
+    let mutex = unsafe { CreateMutexW(None, false, w!("Local\\Sundown.Settings")) };
     if mutex.is_ok() && unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         show_existing();
         return;
@@ -83,12 +83,12 @@ fn main() {
     });
 }
 
-/// Follows the light or dark mode of Windows, with the blue of Lull's icon.
+/// Follows the light or dark mode of Windows, with the sunset orange of Sundown's icon.
 fn apply_theme(window: &mut Window, cx: &mut App) {
     Theme::sync_system_appearance(Some(window), cx);
-    // For screenshots: `LULL_THEME=light` or `dark`, in driver builds only.
+    // For screenshots: `SUNDOWN_THEME=light` or `dark`, in driver builds only.
     #[cfg(feature = "driver")]
-    match std::env::var("LULL_THEME").as_deref() {
+    match std::env::var("SUNDOWN_THEME").as_deref() {
         Ok("light") => Theme::change(gpui_kit::component::ThemeMode::Light, Some(window), cx),
         Ok("dark") => Theme::change(gpui_kit::component::ThemeMode::Dark, Some(window), cx),
         _ => {}
@@ -97,25 +97,25 @@ fn apply_theme(window: &mut Window, cx: &mut App) {
     Theme::set_scrollbar_mode(ScrollbarMode::Always, cx);
     Theme::update(cx, |theme| {
         let (accent, hover, active) = if theme.mode.is_dark() {
-            (0.62, 0.68, 0.56)
+            (0.68, 0.74, 0.62)
         } else {
-            (0.44, 0.39, 0.34)
+            (0.42, 0.37, 0.32)
         };
-        let blue = |lightness| hsla(218. / 360., 0.55, lightness, 1.);
-        let on_blue = if theme.mode.is_dark() {
-            hsla(222. / 360., 0.45, 0.10, 1.)
+        let orange = |lightness| hsla(17. / 360., 0.60, lightness, 1.);
+        let on_orange = if theme.mode.is_dark() {
+            hsla(17. / 360., 0.45, 0.10, 1.)
         } else {
             hsla(0., 0., 1., 1.)
         };
-        theme.primary = blue(accent);
-        theme.primary_hover = blue(hover);
-        theme.primary_active = blue(active);
-        theme.primary_foreground = on_blue;
-        theme.button_primary = blue(accent);
-        theme.button_primary_hover = blue(hover);
-        theme.button_primary_active = blue(active);
-        theme.button_primary_foreground = on_blue;
-        theme.ring = blue(accent);
+        theme.primary = orange(accent);
+        theme.primary_hover = orange(hover);
+        theme.primary_active = orange(active);
+        theme.primary_foreground = on_orange;
+        theme.button_primary = orange(accent);
+        theme.button_primary_hover = orange(hover);
+        theme.button_primary_active = orange(active);
+        theme.button_primary_foreground = on_orange;
+        theme.ring = orange(accent);
     });
 }
 

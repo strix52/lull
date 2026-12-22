@@ -119,8 +119,8 @@ fn copy_text(field: &mut [u16], text: &str) {
 fn draw_icon(size: i32, glyph: Glyph) -> Result<HICON> {
     let n = size.clamp(16, 256);
     let (r, g, b) = match glyph {
-        Glyph::Playing => (0x1f, 0x7a, 0xd6),
-        Glyph::Paused => (0xd9, 0x82, 0x14),
+        Glyph::Playing => (0xcf, 0x5f, 0x45),
+        Glyph::Paused => (0x4f, 0x6b, 0x9a),
         Glyph::Idle => (0x76, 0x76, 0x76),
     };
     let side = n as usize;

@@ -1,10 +1,10 @@
 #include <winver.h>
 
-1 ICON "../app/assets/lull.ico"
+1 ICON "../app/assets/sundown.ico"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     0,3,0,0
-PRODUCTVERSION  0,3,0,0
+FILEVERSION     0,4,0,0
+PRODUCTVERSION  0,4,0,0
 FILEOS          VOS_NT_WINDOWS32
 FILETYPE        VFT_APP
 BEGIN
@@ -13,13 +13,13 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "CompanyName",      "Ayush Raj"
-      VALUE "FileDescription",  "Lull settings"
-      VALUE "FileVersion",      "0.3.0"
-      VALUE "InternalName",     "lull-settings"
+      VALUE "FileDescription",  "Sundown settings"
+      VALUE "FileVersion",      "0.4.0"
+      VALUE "InternalName",     "sundown-settings"
       VALUE "LegalCopyright",   "Copyright (c) 2026 Ayush Raj. MIT License."
-      VALUE "OriginalFilename", "lull-settings.exe"
-      VALUE "ProductName",      "Lull"
-      VALUE "ProductVersion",   "0.3.0"
+      VALUE "OriginalFilename", "sundown-settings.exe"
+      VALUE "ProductName",      "Sundown"
+      VALUE "ProductVersion",   "0.4.0"
     END
   END
   BLOCK "VarFileInfo"

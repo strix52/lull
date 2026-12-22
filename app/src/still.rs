@@ -1,5 +1,5 @@
 //! Sets a frame of the video as the ordinary Windows wallpaper, so the desktop
-//! looks the same before Lull starts and after it exits.
+//! looks the same before Sundown starts and after it exits.
 
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
@@ -53,7 +53,8 @@ fn current(wallpaper: &IDesktopWallpaper) -> Result<PathBuf> {
 
 /// True for the files that `save` writes.
 fn is_still(path: &Path) -> bool {
-    path.parent() == config::dir().as_deref()
+    let folder = path.parent();
+    (folder == config::dir().as_deref() || folder == config::old_dir().as_deref())
         && path
             .file_name()
             .and_then(|name| name.to_str())
@@ -90,7 +91,7 @@ pub fn set(frame: &Frame) -> Result<Option<Original>> {
     } else if is_managed_by_windows() || !before.is_file() {
         return Err(Error::new(
             E_FAIL,
-            "The Windows background is not a single picture, so Lull could not restore it later",
+            "The Windows background is not a single picture, so Sundown could not restore it later",
         ));
     } else {
         Some(Original {
@@ -171,7 +172,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_lull_stills_are_recognised() {
+    fn only_sundown_stills_are_recognised() {
         let dir = config::dir().unwrap();
         assert!(is_still(&dir.join("still-123.png")));
         assert!(!is_still(&dir.join("other.png")));

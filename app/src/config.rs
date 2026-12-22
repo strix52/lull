@@ -1,4 +1,4 @@
-//! `%APPDATA%\Lull\config.ini` and the per-user Run entry.
+//! `%APPDATA%\Sundown\config.ini` and the per-user Run entry.
 
 use std::fs;
 use std::io;
@@ -11,11 +11,11 @@ use windows::Win32::System::Registry::{
 };
 use windows::core::{PCWSTR, Result, w};
 
-pub const APP_DIR: &str = "Lull";
-/// `DWPOS_FILL`: fill the screen and crop, as Lull shows videos.
+pub const APP_DIR: &str = "Sundown";
+/// `DWPOS_FILL`: fill the screen and crop, as Sundown shows videos.
 const FILL: i32 = 4;
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const RUN_VALUE: PCWSTR = w!("Lull");
+const RUN_VALUE: PCWSTR = w!("Sundown");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Renderer {
@@ -36,7 +36,7 @@ pub struct Config {
     pub playlist: Option<PathBuf>,
     /// Minutes between playlist videos. 0 changes only by hand.
     pub playlist_minutes: u32,
-    /// The Windows wallpaper from before Lull set a still, and its position
+    /// The Windows wallpaper from before Sundown set a still, and its position
     /// (`DESKTOP_WALLPAPER_POSITION`).
     pub original_wallpaper: Option<PathBuf>,
     pub original_position: i32,
@@ -60,6 +60,22 @@ impl Default for Config {
 
 pub fn dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|base| PathBuf::from(base).join(APP_DIR))
+}
+
+/// The folder from before the app was renamed.
+#[allow(dead_code, reason = "used by sundown.exe")]
+pub fn old_dir() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|base| PathBuf::from(base).join("Lull"))
+}
+
+/// Copies the settings of Lull on the first start of Sundown.
+#[allow(dead_code, reason = "used by sundown.exe")]
+pub fn import_old() -> bool {
+    let (Some(old), Some(new)) = (old_dir(), dir()) else {
+        return false;
+    };
+    let new = new.join("config.ini");
+    !new.exists() && fs::copy(old.join("config.ini"), new).is_ok()
 }
 
 impl Config {
@@ -123,7 +139,7 @@ impl Config {
             Renderer::MediaEngine => "media-engine",
         };
         format!(
-            "# Lull settings\r\nvideo={}\r\npaused={}\r\nrenderer={renderer}\r\n\
+            "# Sundown settings\r\nvideo={}\r\npaused={}\r\nrenderer={renderer}\r\n\
              pause_on_energy_saver={}\r\npause_apps={}\r\nplaylist={}\r\n\
              playlist_minutes={}\r\noriginal_wallpaper={}\r\noriginal_position={}\r\n",
             text(&self.video),

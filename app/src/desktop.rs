@@ -77,7 +77,7 @@ impl Desktop {
             }
 
             let instance = HINSTANCE(GetModuleHandleW(None)?.0);
-            let class = w!("LullDesktopHost");
+            let class = w!("SundownDesktopHost");
             let atom = RegisterClassW(&WNDCLASSW {
                 lpfnWndProc: Some(window_proc),
                 hInstance: instance,
